@@ -119,7 +119,11 @@ class EpidemiologicalAlertsTest extends TestCase
             ->assertSeeHtml('aria-label="Casos febriles por día, últimos 14 días: 3 en total"')
             ->assertSeeHtml('<title>28/11: 2 casos febriles</title>')
             ->assertSeeHtml('<title>25/11: 1 caso febril</title>')
-            ->assertSeeHtml('<title>15/11: 0 casos febriles</title>');
+            ->assertSeeHtml('<title>15/11: 0 casos febriles</title>')
+            // El detalle del día se muestra al pasar el mouse o tocar la columna (no depende del tooltip nativo).
+            ->assertSeeHtml('x-on:mouseenter="tip = \'28\/11: 2 casos febriles\'"')
+            ->assertSeeHtml('x-on:click="tip = \'28\/11: 2 casos febriles\'"')
+            ->assertSeeHtml('data-trend-tip');
     }
 
     public function test_resumen_climatico_y_alerta_de_lluvia(): void
