@@ -67,6 +67,31 @@ class DocumentationIntegrityTest extends TestCase
     {
         $this->assertFileExists(base_path('docs/compliance/ley_25326_audit.md'));
         $this->assertFileExists(base_path('docs/manuals/manual_operativo_caps.md'));
+        $this->assertFileExists(base_path('docs/thesis/informe_final_tfi.md'));
+    }
+
+    public function test_el_informe_sigue_la_estructura_de_la_plantilla_de_la_catedra(): void
+    {
+        $informe = (string) file_get_contents(base_path('docs/thesis/informe_final_tfi.md'));
+
+        $secciones = [
+            'Resumen y Palabras Clave', 'Introducción', 'Planteo del Problema y Justificación',
+            'Objetivos y Alcance', 'Marco Teórico', 'Metodología y Planificación', 'Desarrollo',
+            'Resultados y Pruebas', 'Conclusiones y Trabajos Futuros', 'Bibliografía', 'Anexos',
+        ];
+
+        foreach ($secciones as $numero => $titulo) {
+            $this->assertMatchesRegularExpression(
+                '/^## '.($numero + 1).'\. '.preg_quote($titulo, '/').'/m',
+                $informe,
+                'Falta la sección '.($numero + 1).". {$titulo}",
+            );
+        }
+
+        // El resumen no supera las 300 palabras que pide la plantilla.
+        preg_match('/^## 1\. Resumen y Palabras Clave\n(.*?)\n\*\*Palabras clave:\*\*/sm', $informe, $resumen);
+        $this->assertNotEmpty($resumen, 'No se encontró el resumen');
+        $this->assertLessThanOrEqual(300, str_word_count(strip_tags($resumen[1]), 0, 'áéíóúñüÁÉÍÓÚÑÜ°'));
     }
 
     public function test_el_manual_cubre_los_cuatro_roles_del_caps(): void
