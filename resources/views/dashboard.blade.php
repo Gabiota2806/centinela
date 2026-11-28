@@ -18,7 +18,8 @@
 
     <div class="p-4 sm:p-6 lg:p-8 space-y-6">
         @can('view-epidemiology')
-            {{-- Sección reservada para el módulo de Alertas Epidemiológicas --}}
+            {{-- CEN-59: alertas epidemiológicas, métricas y ranking de barrios --}}
+            <livewire:dashboard.epidemiological-alerts />
 
             {{-- Visor geoespacial Leaflet.js (Formosa Capital) --}}
             <x-leaflet-map />
