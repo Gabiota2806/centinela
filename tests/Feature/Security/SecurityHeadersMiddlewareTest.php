@@ -26,7 +26,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
         return [
             'inicio' => ['/'],
             'login' => ['/login'],
-            'registro' => ['/register'],
+            'recuperar contraseña' => ['/forgot-password'],
         ];
     }
 

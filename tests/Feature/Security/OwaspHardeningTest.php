@@ -73,23 +73,9 @@ class OwaspHardeningTest extends TestCase
         ])->assertStatus(429);
     }
 
-    public function test_rate_limiting_protege_registro_y_recuperacion_de_contrasena(): void
+    public function test_rate_limiting_protege_la_recuperacion_de_contrasena(): void
     {
-        for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->post('/register', [
-                'name' => '',
-                'email' => 'invalido',
-                'password' => '123',
-            ])->assertStatus(302);
-        }
-
-        $this->post('/register', [
-            'name' => 'Nuevo',
-            'email' => 'nuevo@caps.local',
-            'password' => 'PasswordSeguro123!',
-            'password_confirmation' => 'PasswordSeguro123!',
-        ])->assertStatus(429);
-
+        // El registro público no existe (docs/compliance/ley_25326_audit.md, H-01).
         for ($attempt = 1; $attempt <= 5; $attempt++) {
             $this->post('/forgot-password', [
                 'email' => 'nadie@caps.local',
@@ -213,18 +199,10 @@ class OwaspHardeningTest extends TestCase
         $triageResponse->assertSee('<script>document.cookie</script>');
     }
 
-    public function test_registro_publico_y_perfil_bloquean_escalada_de_privilegios_por_mass_assignment(): void
+    public function test_perfil_bloquea_escalada_de_privilegios_por_mass_assignment(): void
     {
-        $this->post('/register', [
-            'name' => 'Atacante Registro',
-            'email' => 'atacante-reg@caps.local',
-            'password' => 'PasswordSeguro123!',
-            'password_confirmation' => 'PasswordSeguro123!',
-            'role' => UserRole::DIRECTOR->value,
-        ])->assertRedirect(route('dashboard', absolute: false));
-
-        $registered = User::query()->where('email', 'atacante-reg@caps.local')->firstOrFail();
-        $this->assertSame(UserRole::ADMISSION, $registered->role);
+        // Sin registro público, el atacante es una cuenta legítima de admisión creada por el CAPS.
+        $registered = User::factory()->admission()->create(['email' => 'atacante-reg@caps.local']);
 
         $this->actingAs($registered)
             ->patch('/profile', [
