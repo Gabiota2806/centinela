@@ -102,22 +102,7 @@
                     <h3 class="text-sm font-bold text-ink">Tendencia febril</h3>
                     <span class="text-[11px] text-ink-muted">Últimos 14 días</span>
                 </div>
-                <svg viewBox="0 0 280 80" class="mt-3 h-20 w-full" role="img" preserveAspectRatio="none"
-                     aria-label="Casos febriles por día, últimos 14 días: {{ $trendTotal }} en total">
-                    <line x1="0" y1="79.5" x2="280" y2="79.5" class="stroke-line" stroke-width="1" />
-                    @foreach ($trend as $i => $day)
-                        @php $h = $day['count'] > 0 ? max(4, round($day['count'] / $trendMax * 74, 1)) : 1.5; @endphp
-                        <rect x="{{ $i * 20 + 3 }}" y="{{ 79 - $h }}" width="14" height="{{ $h }}" rx="2"
-                              class="{{ $day['count'] > 0 ? 'fill-risk-mid' : 'fill-line' }}">
-                            <title>{{ $day['label'] }}: {{ $day['count'] }} {{ $day['count'] === 1 ? 'caso febril' : 'casos febriles' }}</title>
-                        </rect>
-                    @endforeach
-                </svg>
-                <div class="mt-1 flex justify-between text-[10px] text-ink-subtle">
-                    <span>{{ $trend[0]['label'] }}</span>
-                    <span>{{ $trendTotal }} casos</span>
-                    <span>{{ $trend[count($trend) - 1]['label'] }}</span>
-                </div>
+                <x-febrile-trend :trend="$trend" class="mt-3" />
             </div>
 
             {{-- Resumen climático (Open-Meteo) --}}

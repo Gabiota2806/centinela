@@ -33,15 +33,12 @@ class EpidemiologicalAlerts extends Component
         $this->authorize('view-epidemiology');
 
         $ranking = $summary->ranking();
-        $trend = $summary->febrileTrend();
         $lastPrediction = $ranking->pluck('updatedAt')->filter()->max();
 
         return view('livewire.dashboard.epidemiological-alerts', [
             'alerts' => $summary->alerts(),
             'ranking' => $ranking,
-            'trend' => $trend,
-            'trendMax' => max(1, ...array_column($trend, 'count')),
-            'trendTotal' => array_sum(array_column($trend, 'count')),
+            'trend' => $summary->febrileTrend(),
             'weather' => $summary->weather(),
             'rainfall' => $summary->rainfall(),
             'settings' => $summary->settings(),

@@ -24,7 +24,8 @@
             {{-- Visor geoespacial Leaflet.js (Formosa Capital) --}}
             <x-leaflet-map />
 
-            {{-- Sección reservada para el modal de detalle por barrio (evento open-neighborhood-detail) --}}
+            {{-- CEN-64: detalle del barrio (evento open-neighborhood-detail del mapa y del ranking) --}}
+            <livewire:map.neighborhood-detail-modal />
         @else
             <div class="bg-white border border-line rounded-2xl shadow-card p-6">
                 <div class="flex items-start gap-3">
