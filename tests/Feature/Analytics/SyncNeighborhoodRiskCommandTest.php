@@ -22,6 +22,9 @@ class SyncNeighborhoodRiskCommandTest extends TestCase
     {
         parent::setUp();
 
+        config()->set('centinela.hub.url', 'http://hub.local:8001');
+        config()->set('centinela.hub.api_key', 'caps-sync-key');
+        config()->set('centinela.hub.timeout_seconds', 3);
         config()->set('analytics.hub_url', 'http://hub.local:8001');
         config()->set('analytics.api_key', 'caps-sync-key');
         config()->set('analytics.timeout_seconds', 3);

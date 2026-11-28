@@ -18,6 +18,9 @@ class PredictiveRiskClientTest extends TestCase
     {
         parent::setUp();
 
+        config()->set('centinela.hub.url', 'http://hub.local:8001');
+        config()->set('centinela.hub.api_key', 'caps-test-key-123');
+        config()->set('centinela.hub.timeout_seconds', 3);
         config()->set('analytics.hub_url', 'http://hub.local:8001');
         config()->set('analytics.api_key', 'caps-test-key-123');
         config()->set('analytics.timeout_seconds', 3);
