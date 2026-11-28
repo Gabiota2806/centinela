@@ -13,3 +13,9 @@ Schedule::command('weather:fetch-daily')
     ->dailyAt('06:00')
     ->timezone((string) config('centinela.timezone', 'America/Argentina/Cordoba'))
     ->withoutOverlapping();
+
+// RF-GEO-09: sincronización periódica de riesgo epidemiológico barrial desde el Hub FastAPI.
+Schedule::command('epidemiology:sync-risk')
+    ->hourly()
+    ->timezone((string) config('centinela.timezone', 'America/Argentina/Cordoba'))
+    ->withoutOverlapping();
