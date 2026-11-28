@@ -51,6 +51,9 @@ jobs:
       - name: Instalar dependencias JS
         run: npm ci
 
+      - name: Pruebas JS del visor Leaflet (rendimiento y fugas)
+        run: npm run test:js
+
       - name: Compilar assets de producción
         run: npm run build
 
