@@ -1,0 +1,3 @@
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE SCHEMA IF NOT EXISTS hub AUTHORIZATION hub_user;
+ALTER DATABASE centinela_hub SET search_path TO hub, public;

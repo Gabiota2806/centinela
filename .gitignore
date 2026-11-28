@@ -28,3 +28,7 @@ Thumbs.db
 
 # Jira secrets
 .env.jira
+
+# Python bytecode
+__pycache__/
+*.py[cod]
