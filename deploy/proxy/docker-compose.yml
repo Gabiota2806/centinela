@@ -1,0 +1,26 @@
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: centinela_proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file:
+      - .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - centinela_proxy
+
+networks:
+  centinela_proxy:
+    name: centinela_proxy
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

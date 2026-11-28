@@ -22,8 +22,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Acceso a módulos por rol (CEN-15 · docs/specs/auth/spec.md §4).
-        Gate::define('access-admission', fn (User $user) => in_array($user->role, [UserRole::ADMISSION, UserRole::DIRECTOR], true)
+        // Acceso a módulos por rol (docs/specs/auth/spec.md §4 · CEN-73).
+        Gate::define('access-admission', fn (User $user) => in_array($user->role, [UserRole::ADMISSION, UserRole::TRIAGE_NURSE, UserRole::DIRECTOR], true)
         );
 
         Gate::define('access-triage', fn (User $user) => in_array($user->role, [UserRole::TRIAGE_NURSE, UserRole::DOCTOR, UserRole::DIRECTOR], true)
@@ -33,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::define('access-analytics', fn (User $user) => $user->role === UserRole::DIRECTOR
+        );
+
+        Gate::define('access-epidemiology', fn (User $user) => $user->role === UserRole::DIRECTOR
         );
 
         // Reglas de dominio previas: se revisan en los Sprints 3 y 4.

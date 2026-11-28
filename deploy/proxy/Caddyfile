@@ -1,0 +1,33 @@
+# Reverse Proxy Centinela (Caddy 2)
+# - En VM local (sin dominio publico): usar prefijo http:// (ej. http://caps.192.168.1.32.nip.io)
+# - En VPS con dominio real: usar sin prefijo (ej. caps.tudominio.com) para HTTPS automatico (Let's Encrypt)
+
+{
+	email {$CADDY_EMAIL:admin@example.com}
+}
+
+{$CAPS_DOMAIN:http://caps.localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy caps_web:80
+}
+
+{$HUB_DOMAIN:http://hub.localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	reverse_proxy hub_api:8001
+}
