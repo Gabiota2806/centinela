@@ -98,13 +98,10 @@ class PersonalDataProtectionTest extends TestCase
                 ->assertSessionHasErrors('email');
         }
 
-        // Ni siquiera la contraseña correcta entra mientras dura el bloqueo.
+        // Ni siquiera la contraseña correcta entra mientras dura el bloqueo (throttle:auth-login).
         $this->post('/login', ['email' => $user->email, 'password' => 'clave-correcta-123'])
-            ->assertSessionHasErrors('email');
-
-        // El mensaje incluye los segundos restantes: se compara contra la traducción con cualquier número.
-        $patron = '/^'.str_replace(['\:seconds', '\:minutes'], '\d+', preg_quote(trans('auth.throttle'), '/')).'$/';
-        $this->assertMatchesRegularExpression($patron, session('errors')->first('email'));
+            ->assertStatus(429)
+            ->assertHeader('Retry-After');
         $this->assertGuest();
     }
 

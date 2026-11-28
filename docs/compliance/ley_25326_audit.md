@@ -3,8 +3,7 @@
 | Campo | Valor |
 | :--- | :--- |
 | **Sistema** | Centinela — Triage Digital y Alerta Temprana Epidemiológica para CAPS |
-| **Versión auditada** | Rama `develop` al 28/11/2026 (`66cd3d3`) más la rama de esta auditoría |
-| **Componentes revisados en PR abiertas** | Telemetría anonimizada y Outbox (PR #28), API geoespacial e inferencia (PR #29) |
+| **Versión auditada** | Rama `develop` al 28/11/2026 (`c505918`) más la rama de esta auditoría. Incluye la telemetría anonimizada con Outbox, la API geoespacial e inferencia y el endurecimiento OWASP |
 | **Tipo de auditoría** | Técnica (código, configuración y despliegue). **No constituye dictamen jurídico**: la interpretación legal debe validarla la asesoría letrada de la autoridad sanitaria |
 | **Responsable** | Valeria Budiño |
 | **Fecha** | 28/11/2026 |
@@ -15,13 +14,13 @@
 
 Centinela trata **datos personales y datos sensibles de salud** (Ley 25.326, art. 2) de pacientes de un CAPS. La arquitectura *Edge-to-Hub* cumple el principio central del diseño: **los datos identificatorios no salen del nodo local** y al Hub analítico solo viaja información **disociada** (art. 11 inc. 3 e).
 
-La auditoría verificó 14 controles con evidencia en código y pruebas automatizadas, y registró **13 hallazgos**:
+La auditoría verificó 15 controles con evidencia en código y pruebas automatizadas, y registró **13 hallazgos**:
 
-| Severidad | Cantidad | Resueltos en esta rama | Pendientes |
+| Severidad | Cantidad | Resueltos | Pendientes |
 | :--- | :---: | :---: | :---: |
 | Alta | 2 | 1 | 1 |
 | Media | 7 | 0 | 7 |
-| Baja | 4 | 0 | 4 |
+| Baja | 4 | 1 | 3 |
 
 El hallazgo más grave (**H-01, registro público de cuentas con acceso al padrón de pacientes**) quedó **corregido y cubierto por pruebas**. El otro hallazgo alto (**H-02, contraseña por defecto de las cuentas demo publicada en el repositorio**) debe resolverse antes de cualquier despliegue con datos reales.
 
@@ -33,10 +32,10 @@ El hallazgo más grave (**H-01, registro público de cuentas con acceso al padr�
 
 ### 2.1. Alcance
 - **Nodo CAPS (Laravel 13 + Livewire 4 + PostgreSQL 18/PostGIS):** modelos, rutas, autorización, vistas, logs, sesiones y configuración de producción (`deploy/caps/`).
-- **Hub analítico (FastAPI):** esquema de ingesta y aislamiento de base de datos, en la versión de las PR #28 y #29 (todavía no integradas en `develop`).
+- **Hub analítico (FastAPI):** esquema de ingesta, inferencia y aislamiento de base de datos (`backend_analytics/`).
 - **Despliegue:** proxy Caddy, scripts de backup y semillas de datos (`deploy/`, `database/seeders/`).
 
-Fuera de alcance: seguridad física del servidor del CAPS, red del Ministerio, pruebas de penetración activas y el endurecimiento OWASP del Sprint 8 (cabeceras CSP/HSTS, rate limiting general), que tiene su propio informe en `docs/security/owasp_audit.md`.
+Fuera de alcance: seguridad física del servidor del CAPS, red del Ministerio y pruebas de penetración activas. El endurecimiento OWASP (cabeceras CSP/HSTS y límites de intentos) tiene su propio informe en `docs/security/owasp_audit.md`; aquí solo se cita donde protege datos personales.
 
 ### 2.2. Metodología
 1. **Inventario** de datos personales por tabla y columna, directamente desde el esquema de PostgreSQL (`information_schema.columns`).
@@ -81,7 +80,7 @@ Fuera de alcance: seguridad física del servidor del CAPS, red del Ministerio, p
 | `users` | `name`, `email`, `password` (hash), `role` | Datos del personal | Autenticación y autorización |
 | `sessions` | `user_id`, `ip_address`, `user_agent`, `payload` | Datos técnicos del personal | Sesión web |
 
-### 4.2. Hub analítico (base `centinela_hub`, PR #28)
+### 4.2. Hub analítico (base `centinela_hub`)
 Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md`): `neighborhood_id`, `neighborhood_name`, `age_group`, `triage_priority`, `presumptive_diagnosis`, `symptoms_summary`, `temperature_c`, `recorded_at`, `caps_code` y `event_uuid`. **No recibe** DNI, nombre, apellido, teléfono, domicilio ni fecha de nacimiento.
 
 ---
@@ -124,15 +123,16 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 | C-02 | Toda ruta con datos exige sesión | Art. 9 | `routes/web.php:11-47` (`auth`, `verified`) | `test_un_visitante_sin_sesion_no_accede_a_datos` (7 rutas), `test_el_consultorio_exige_sesion` | Cumple |
 | C-03 | Control de acceso por rol (RBAC, 4 roles) | Arts. 9 y 10 · "necesidad de saber" | `app/Providers/AppServiceProvider.php:26-55` | `tests/Feature/Auth/RoleAccessTest.php` (matriz rol × ruta) | Cumple |
 | C-04 | Contraseñas con hash bcrypt (12 rondas) y nunca serializadas | Art. 9 | `app/Models/User.php:16` y `:31`; `BCRYPT_ROUNDS=12` | `test_las_contrasenas_se_guardan_con_hash_y_no_se_serializan` | Cumple |
-| C-05 | Bloqueo por fuerza bruta en el login (5 intentos) | Art. 9 | `app/Http/Requests/Auth/LoginRequest.php:63` | `test_el_login_se_bloquea_tras_cinco_intentos_fallidos` | Cumple |
+| C-05 | Bloqueo por fuerza bruta en el login (5 intentos por cuenta e IP, respuesta 429) | Art. 9 | `routes/auth.php` (`throttle:auth-login`) y `app/Providers/AppServiceProvider.php` | `test_el_login_se_bloquea_tras_cinco_intentos_fallidos` | Cumple |
 | C-06 | Auditoría médico-legal inmutable de reclasificaciones (*Clinical Override*) | Art. 9 · Ley 26.529 art. 18 | `app/Models/TriageAuditLog.php:37-43` (bloquea `update`/`delete`) | `tests/Feature/TriageAuditLogImmutableTest.php` | Cumple |
 | C-07 | Borrado lógico de pacientes (no se pierden historias clínicas) | Ley 26.529 art. 18 | Migración `create_patients_table` (`softDeletes`) | — | Cumple |
-| C-08 | Dashboard epidemiológico con agregados por barrio, sin datos del paciente | Art. 4 (no excesivos) · PbD "minimización" | `app/Services/Epidemiology/NeighborhoodRiskSummary.php` (PR #30) | `test_el_dashboard_solo_muestra_agregados_sin_datos_del_paciente` (3 roles) | Cumple |
+| C-08 | Dashboard epidemiológico con agregados por barrio, sin datos del paciente | Art. 4 (no excesivos) · PbD "minimización" | `app/Services/Epidemiology/NeighborhoodRiskSummary.php` | `test_el_dashboard_solo_muestra_agregados_sin_datos_del_paciente` (3 roles) | Cumple |
 | C-09 | Logs de la aplicación sin datos identificatorios | Arts. 9 y 10 | `Log::warning` en `FetchDailyWeatherCommand` y `EpidemiologySettings` | `test_ningun_log_de_la_aplicacion_incluye_datos_identificatorios` (escaneo de `app/`) | Cumple |
 | C-10 | Producción sin trazas de error en pantalla, sesión cifrada, logs en `warning` | Art. 9 | `deploy/caps/.env.prod.example` | `test_la_configuracion_de_produccion_no_expone_errores_y_cifra_la_sesion` | Cumple |
 | C-11 | Base del Hub aislada de la base clínica | Art. 11 · PbD "seguridad de extremo a extremo" | `docker/init-testing-db.sql:24-25` (`REVOKE ALL … FROM hub_user`) | — | Cumple |
-| C-12 | Disociación irreversible en la telemetría (lista blanca + grupo etario) | Art. 2 y art. 11 inc. 3 e | `app/Services/Telemetry/AnonymizerService.php` (PR #28) | `tests/Unit/Services/AnonymizerServiceTest.php` (PR #28) | Pendiente de integración |
-| C-13 | El Hub rechaza cualquier campo fuera del contrato (422) | Art. 11 inc. 3 e | `backend_analytics/schemas/telemetry.py:32` (`extra="forbid"`, PR #28) | `backend_analytics/tests/test_telemetry_api.py` (PR #28) | Pendiente de integración |
+| C-12 | Disociación irreversible en la telemetría (lista blanca + grupo etario) | Art. 2 y art. 11 inc. 3 e | `app/Services/Telemetry/AnonymizerService.php` | `tests/Unit/Services/AnonymizerServiceTest.php` | Cumple (con observaciones H-06 y H-07) |
+| C-13 | El Hub rechaza cualquier campo fuera del contrato (422) | Art. 11 inc. 3 e | `backend_analytics/schemas/telemetry.py:32` (`extra="forbid"`) | `backend_analytics/tests/test_telemetry_api.py` | Cumple |
+| C-15 | La API geoespacial exige sesión y rol, y solo devuelve agregados por barrio | Arts. 4 y 9 | `routes/api.php` (`auth` + `can:view-epidemiology`) | `tests/Feature/Geo/GeoSpatialNeighborhoodsApiTest.php` | Cumple |
 | C-14 | Backups con permisos restringidos y retención acotada | Art. 9 · Res. AAIP 47/2018 | `deploy/scripts/backup-db.sh:13` y `:41` (`chmod 600`, 14 días) | — | Cumple parcialmente (ver H-05) |
 
 ### 6.1. Contraste con los 7 principios de Privacy by Design
@@ -178,12 +178,12 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 - **Impacto:** quien obtenga el archivo, por ejemplo desde un disco externo o una copia fuera del servidor, accede a toda la base clínica.
 - **Remediación propuesta:** cifrar el respaldo (`gpg --symmetric` o `age`) con la clave custodiada por dirección, y documentar la restauración.
 
-### H-06 · Texto libre de síntomas en la telemetría (PR #28) — **Media — Pendiente de integración**
+### H-06 · Texto libre de síntomas en la telemetría — **Media — Pendiente**
 - **Descripción:** si el triage no tiene discriminadores, `AnonymizerService::sanitizeSymptomsSummary()` usa el texto libre `triages.symptoms`. `stripPatientIdentifiers()` elimina los datos del **propio paciente** y las secuencias de 5 o más dígitos, pero no los nombres de **terceros** ("vive con su hija Carla") ni teléfonos escritos en grupos cortos ("3704 55 1199").
 - **Impacto:** un dato identificatorio residual podría llegar al Hub y romper la disociación del art. 11 inc. 3 e.
 - **Remediación propuesta:** enviar al Hub solo **códigos de un catálogo cerrado** de síntomas y discriminadores MTS, nunca derivados de texto libre.
 
-### H-07 · Cuasi-identificadores en la telemetría (PR #28) — **Baja — Pendiente de integración**
+### H-07 · Cuasi-identificadores en la telemetría — **Baja — Pendiente**
 - **Descripción:** el payload combina barrio, grupo etario, diagnóstico, temperatura y `recorded_at` con precisión de segundos.
 - **Impacto:** en barrios con pocos casos, esa combinación podría permitir reidentificar a una persona cruzándola con otra fuente.
 - **Remediación propuesta:** truncar `recorded_at` a la fecha (o a la semana epidemiológica, que es la unidad del modelo) y redondear la temperatura a 0,5 °C.
@@ -206,9 +206,9 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 - **Impacto:** hoy no existe un camino desde la interfaz, porque los pacientes usan borrado lógico. El riesgo se limita a operaciones manuales en la base.
 - **Remediación propuesta:** cambiar a `restrictOnDelete` y agregar un *trigger* de PostgreSQL que rechace `UPDATE` y `DELETE` sobre `triage_audit_logs`.
 
-### H-12 · Cabeceras de seguridad incompletas — **Baja — Pendiente (endurecimiento OWASP)**
-- **Descripción:** Caddy agrega `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`, pero no `Content-Security-Policy` ni `Strict-Transport-Security`.
-- **Remediación propuesta:** se aborda en el endurecimiento OWASP del Sprint 8 (`SecurityHeadersMiddleware`).
+### H-12 · Cabeceras de seguridad incompletas — **Baja — Resuelto (endurecimiento OWASP)**
+- **Descripción:** el proxy Caddy agregaba `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`, pero no `Content-Security-Policy` ni `Strict-Transport-Security`.
+- **Remediación aplicada:** `app/Http/Middleware/SecurityHeadersMiddleware.php` agrega CSP, `X-Frame-Options`, `Permissions-Policy` y HSTS (este último solo sobre HTTPS, por lo que depende de H-03). Verificado por `tests/Feature/Security/SecurityHeadersMiddlewareTest.php`.
 
 ### H-13 · Sesión de 120 minutos en equipos compartidos — **Baja — Pendiente**
 - **Descripción:** `SESSION_LIFETIME=120` y `SESSION_EXPIRE_ON_CLOSE=false`. En un CAPS los equipos de admisión y triage suelen ser compartidos.
@@ -222,15 +222,17 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | H-02 | Contraseña obligatoria y distinta del ejemplo para las cuentas demo en producción | Despliegue | Antes de cualquier uso con datos reales |
 | 2 | H-03 | HTTPS en la red local y cookie de sesión segura | Despliegue | Antes de cualquier uso con datos reales |
-| 3 | H-06, H-07 | Catálogo cerrado de síntomas y fechas truncadas en la telemetría | Telemetría | Antes de integrar la PR #28 o inmediatamente después |
+| 3 | H-06, H-07 | Catálogo cerrado de síntomas y fechas truncadas en la telemetría | Telemetría | Antes del piloto |
 | 4 | H-08, H-09 | Política de conservación, procedimiento de derechos, inscripción ante la AAIP y aviso al paciente | Dirección del CAPS / autoridad sanitaria | Antes del piloto |
 | 5 | H-04 | Baja lógica de usuarios dentro de la gestión de usuarios | Frontend | Próximo sprint |
 | 6 | H-05 | Cifrado de backups | Despliegue | Próximo sprint |
-| 7 | H-10, H-11, H-12, H-13 | Defensa en profundidad | Equipo | Mejora continua |
+| 7 | H-10, H-11, H-13 | Defensa en profundidad | Equipo | Mejora continua |
 
 ---
 
-## 9. Verificaciones a repetir tras integrar las PR #28 y #29
+## 9. Verificaciones periódicas de la telemetría y la API geoespacial
+
+Repetir antes de cada entrega y después de cualquier cambio en la telemetría o el Hub:
 
 1. `docker compose exec app php artisan test --filter="Compliance|Anonymizer|Telemetry"` en verde.
 2. `docker compose exec hub_analytics pytest` en verde, incluido el rechazo 422 de cada clave identificatoria.

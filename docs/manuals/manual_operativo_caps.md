@@ -218,9 +218,17 @@ Se cierra con **Cerrar**, con la **X**, con la tecla **Escape** o haciendo clic 
 
 ![Detalle del barrio](img/21-detalle-barrio.png)
 
-> **Mapa:** el mapa de Formosa Capital ya se ve, pero las capas de color por barrio dependen del servicio geoespacial central. Mientras no esté disponible, el mapa muestra **API espacial pendiente** y el detalle se abre desde el ranking.
+### 6.3. Mapa epidemiológico
+Debajo del panel está el **mapa de Formosa Capital**, con cada barrio coloreado según su nivel de riesgo: verde bajo, amarillo moderado y rojo alto.
+- Pasá el cursor sobre un barrio para ver su riesgo, o hacé clic para abrir el mismo detalle del punto anterior.
+- **Coropletas** y **Mapa de calor** alternan entre colorear barrios y mostrar la concentración de casos febriles.
+- **Centrar Formosa** vuelve a la vista inicial y **Actualizar** recarga los datos.
 
-### 6.3. Configuración epidemiológica (solo dirección)
+![Mapa epidemiológico por barrios](img/20-mapa-barrios.png)
+
+> El mapa base necesita internet para descargar las calles de OpenStreetMap. Sin conexión, las demás funciones del CAPS siguen operando con normalidad.
+
+### 6.4. Configuración epidemiológica (solo dirección)
 En **Epidemiología** se ajustan los parámetros de alerta:
 
 | Parámetro | Valor recomendado | Qué controla |
