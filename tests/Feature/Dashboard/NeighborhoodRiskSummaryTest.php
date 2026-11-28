@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Dashboard;
 
 use App\Enums\ConsultationStatus;
+use App\Enums\PresumptiveDiagnosis;
 use App\Enums\RiskLevel;
 use App\Enums\TriageStatus;
 use App\Models\Consultation;
+use App\Models\EpidemiologySetting;
 use App\Models\Neighborhood;
 use App\Models\Patient;
 use App\Models\Triage;
@@ -184,6 +186,30 @@ class NeighborhoodRiskSummaryTest extends TestCase
             'febrile_alert_threshold' => 2,
             'high_risk_probability' => 0.65,
         ], $this->summary()->settings());
+    }
+
+    public function test_usa_el_mismo_registro_vigente_que_la_pantalla_de_configuracion_sin_crearlo(): void
+    {
+        $this->assertSame(0, EpidemiologySetting::count());
+        $this->summary()->settings();
+        $this->assertSame(0, EpidemiologySetting::count(), 'leer el panel no debe crear la configuración');
+
+        $vigente = EpidemiologySetting::current();
+        $vigente->update(['febrile_alert_threshold' => 3]);
+
+        $this->assertSame(3, $this->summary()->settings()['febrile_alert_threshold']);
+    }
+
+    public function test_los_diagnosticos_febriles_son_los_del_enum_de_cierre_de_consulta(): void
+    {
+        $esperados = array_values(array_map(
+            fn (PresumptiveDiagnosis $d) => $d->value,
+            array_filter(PresumptiveDiagnosis::cases(), fn (PresumptiveDiagnosis $d) => $d->isFebrile()),
+        ));
+
+        $this->assertSame($esperados, NeighborhoodRiskSummary::febrileDiagnoses());
+        $this->assertContains('sospecha_dengue', NeighborhoodRiskSummary::febrileDiagnoses());
+        $this->assertNotContains('gastroenteritis', NeighborhoodRiskSummary::febrileDiagnoses());
     }
 
     public function test_resumen_climatico_y_lluvia_acumulada_en_la_ventana_de_desfase(): void

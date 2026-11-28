@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Epidemiology;
 
 use App\Enums\ConsultationStatus;
+use App\Enums\PresumptiveDiagnosis;
 use App\Enums\RiskLevel;
+use App\Models\EpidemiologySetting;
+use App\Models\WeatherRecord;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -17,28 +20,14 @@ use Illuminate\Support\Facades\DB;
  *
  * Todas las métricas se calculan con consultas agrupadas (cantidad fija de
  * queries, sin N+1) y solo exponen conteos por barrio: nunca datos personales.
- *
- * Las tablas `weather_records` y `epidemiology_settings` se leen con el query
- * builder para no duplicar los modelos de la ingesta meteorológica.
  */
 class NeighborhoodRiskSummary
 {
-    /** Diagnósticos febriles de vigilancia (docs/specs/00_contracts.md §5.1). */
-    public const FEBRILE_DIAGNOSES = ['sindrome_febril_inespecifico', 'sospecha_dengue', 'ira'];
-
     public const WINDOW_DAYS = 7;
 
     public const TREND_DAYS = 14;
 
     public const WEATHER_DAYS = 7;
-
-    /** Valores por defecto de epidemiology_settings (docs/specs/00_contracts.md §2). */
-    public const DEFAULT_SETTINGS = [
-        'rain_threshold_mm' => 40.0,
-        'time_lag_days' => 10,
-        'febrile_alert_threshold' => 5,
-        'high_risk_probability' => 0.7,
-    ];
 
     /** @var array{rain_threshold_mm: float, time_lag_days: int, febrile_alert_threshold: int, high_risk_probability: float}|null */
     private ?array $settings = null;
@@ -58,14 +47,28 @@ class NeighborhoodRiskSummary
             return $this->settings;
         }
 
-        $row = DB::table('epidemiology_settings')->latest('id')->first();
+        // Mismo registro vigente que EpidemiologySetting::current(), sin crearlo desde una lectura del panel.
+        $row = EpidemiologySetting::query()->orderBy('id')->first();
 
-        return $this->settings = $row === null ? self::DEFAULT_SETTINGS : [
-            'rain_threshold_mm' => (float) $row->rain_threshold_mm,
-            'time_lag_days' => (int) $row->time_lag_days,
-            'febrile_alert_threshold' => (int) $row->febrile_alert_threshold,
-            'high_risk_probability' => (float) $row->high_risk_probability,
+        return $this->settings = [
+            'rain_threshold_mm' => $row?->rain_threshold_mm ?? EpidemiologySetting::DEFAULT_RAIN_THRESHOLD_MM,
+            'time_lag_days' => $row?->time_lag_days ?? EpidemiologySetting::DEFAULT_TIME_LAG_DAYS,
+            'febrile_alert_threshold' => $row?->febrile_alert_threshold ?? EpidemiologySetting::DEFAULT_FEBRILE_ALERT_THRESHOLD,
+            'high_risk_probability' => $row?->high_risk_probability ?? EpidemiologySetting::DEFAULT_HIGH_RISK_PROBABILITY,
         ];
+    }
+
+    /**
+     * Diagnósticos febriles de vigilancia (docs/specs/00_contracts.md §5.1).
+     *
+     * @return list<string>
+     */
+    public static function febrileDiagnoses(): array
+    {
+        return array_values(array_map(
+            fn (PresumptiveDiagnosis $diagnosis) => $diagnosis->value,
+            array_filter(PresumptiveDiagnosis::cases(), fn (PresumptiveDiagnosis $diagnosis) => $diagnosis->isFebrile()),
+        ));
     }
 
     /**
@@ -105,7 +108,7 @@ class NeighborhoodRiskSummary
         $from = $today->subDays(self::TREND_DAYS - 1);
 
         $counts = $this->closedConsultations($from->utc())
-            ->whereIn('consultations.diagnosis', self::FEBRILE_DIAGNOSES)
+            ->whereIn('consultations.diagnosis', self::febrileDiagnoses())
             ->when($neighborhoodId !== null, fn (Builder $q) => $q->where('patients.neighborhood_id', $neighborhoodId))
             ->selectRaw("to_char((consultations.completed_at AT TIME ZONE 'UTC') AT TIME ZONE ?, 'YYYY-MM-DD') as day, count(*) as total", [$tz])
             ->groupBy('day')
@@ -132,19 +135,20 @@ class NeighborhoodRiskSummary
     {
         $today = CarbonImmutable::now((string) config('centinela.timezone'));
 
-        return DB::table('weather_records')
+        return WeatherRecord::query()
             ->whereDate('recorded_date', '>=', $today->subDays(self::WEATHER_DAYS - 1)->toDateString())
             ->whereDate('recorded_date', '<=', $today->toDateString())
             ->orderBy('recorded_date')
             ->get()
-            ->map(fn (object $row) => [
-                'date' => CarbonImmutable::parse($row->recorded_date)->toDateString(),
-                'label' => CarbonImmutable::parse($row->recorded_date)->format('d/m'),
-                'temperature_max' => $row->temperature_max === null ? null : (float) $row->temperature_max,
-                'temperature_min' => $row->temperature_min === null ? null : (float) $row->temperature_min,
-                'precipitation' => (float) $row->precipitation_sum,
-                'humidity' => $row->relative_humidity_mean === null ? null : (float) $row->relative_humidity_mean,
-            ]);
+            ->map(fn (WeatherRecord $record) => [
+                'date' => $record->recorded_date->toDateString(),
+                'label' => $record->recorded_date->format('d/m'),
+                'temperature_max' => $record->temperature_max,
+                'temperature_min' => $record->temperature_min,
+                'precipitation' => (float) $record->precipitation_sum,
+                'humidity' => $record->relative_humidity_mean,
+            ])
+            ->values();
     }
 
     /**
@@ -161,7 +165,7 @@ class NeighborhoodRiskSummary
         $settings = $this->settings();
         $today = CarbonImmutable::now((string) config('centinela.timezone'));
 
-        $total = round((float) DB::table('weather_records')
+        $total = round((float) WeatherRecord::query()
             ->whereDate('recorded_date', '>=', $today->subDays($settings['time_lag_days'] - 1)->toDateString())
             ->whereDate('recorded_date', '<=', $today->toDateString())
             ->sum('precipitation_sum'), 2);
@@ -270,13 +274,15 @@ class NeighborhoodRiskSummary
      */
     private function query(): Builder
     {
+        $febrile = self::febrileDiagnoses();
+
         $counts = $this->closedConsultations(CarbonImmutable::now()->subDays(self::WINDOW_DAYS))
             ->groupBy('patients.neighborhood_id')
             ->select('patients.neighborhood_id')
             ->selectRaw('count(*) as total_7d')
             ->selectRaw(
-                'count(*) filter (where consultations.diagnosis in ('.implode(', ', array_fill(0, count(self::FEBRILE_DIAGNOSES), '?')).')) as febrile_7d',
-                self::FEBRILE_DIAGNOSES,
+                'count(*) filter (where consultations.diagnosis in ('.implode(', ', array_fill(0, count($febrile), '?')).')) as febrile_7d',
+                $febrile,
             );
 
         return DB::table('neighborhoods')
