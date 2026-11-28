@@ -28,6 +28,10 @@ class SecurityHeadersMiddleware
 
         if ((bool) config('security.headers.remove_powered_by', true)) {
             $response->headers->remove('X-Powered-By');
+
+            if (function_exists('header_remove') && ! headers_sent()) {
+                header_remove('X-Powered-By');
+            }
         }
 
         $this->setIfNonEmpty($response, 'X-Frame-Options', (string) config('security.headers.frame_options', 'DENY'));
