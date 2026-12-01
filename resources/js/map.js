@@ -152,6 +152,7 @@ function setBadgeAppearance(badgeEl, status, label) {
 function updateBanner(bannerEl, messageEl, visible, message = '') {
     if (bannerEl) {
         bannerEl.hidden = !visible;
+        bannerEl.classList?.toggle('hidden', !visible);
     }
 
     if (messageEl && message !== '') {
@@ -305,6 +306,7 @@ export async function createCentinelaMap(container, options = {}) {
         }
         if (heatmapLegend) {
             heatmapLegend.hidden = !state.heatmapVisible;
+            heatmapLegend.classList?.toggle('hidden', !state.heatmapVisible);
         }
     }
 

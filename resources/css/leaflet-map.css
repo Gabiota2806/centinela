@@ -1,5 +1,9 @@
 /* Estilos encapsulados del visor Leaflet.js de Centinela (docs/specs/ui/spec.md). */
 
+[data-centinela-map] [hidden] {
+    display: none !important;
+}
+
 .centinela-leaflet-canvas {
     background-color: #f5f8f8;
     font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;

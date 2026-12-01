@@ -511,3 +511,46 @@ test('initAllLeafletMaps deduplica inicializaciones concurrentes (DOMContentLoad
 
     destroyAllLeafletMaps();
 });
+
+test('sincroniza atributo y clase Tailwind hidden en el banner y la leyenda del heatmap', async () => {
+    const container = createFakeContainer();
+    const { leaflet } = createFakeLeaflet();
+
+    class StubHeatLayer {
+        addTo() {
+            return this;
+        }
+        remove() {
+            return this;
+        }
+        setLatLngs() {
+            return this;
+        }
+    }
+
+    const fetchImpl = async () => ({
+        ok: true,
+        status: 200,
+        async json() {
+            return SAMPLE_COLLECTION;
+        },
+    });
+
+    const instance = await createCentinelaMap(container, {
+        leaflet,
+        HeatLayerClass: StubHeatLayer,
+        fetchImpl,
+        storage: createMemoryStorage(),
+    });
+
+    assert.equal(container.refs['[data-map-banner]'].hidden, true);
+    assert.equal(container.refs['[data-map-banner]'].classList.contains('hidden'), true);
+    assert.equal(container.refs['[data-heatmap-legend]'].hidden, true);
+    assert.equal(container.refs['[data-heatmap-legend]'].classList.contains('hidden'), true);
+
+    await instance.setHeatmapVisible(true);
+    assert.equal(container.refs['[data-heatmap-legend]'].hidden, false);
+    assert.equal(container.refs['[data-heatmap-legend]'].classList.contains('hidden'), false);
+
+    instance.destroy();
+});

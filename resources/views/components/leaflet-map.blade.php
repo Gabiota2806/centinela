@@ -106,7 +106,7 @@
     <div
         data-map-banner
         hidden
-        class="px-5 py-2.5 bg-canvas border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted"
+        class="hidden px-5 py-2.5 bg-canvas border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted"
         role="status"
         aria-live="polite"
     >
@@ -176,7 +176,7 @@
             <span
                 data-heatmap-legend
                 @unless ($heatmapDefault) hidden @endunless
-                class="inline-flex items-center gap-2 font-medium text-ink"
+                class="{{ $heatmapDefault ? '' : 'hidden ' }}inline-flex items-center gap-2 font-medium text-ink"
             >
                 <span>Densidad febril (7d):</span>
                 <span class="w-20 h-2.5 rounded-full border border-line inline-block" style="background: linear-gradient(90deg, #9FD8C6 0%, #F4B860 45%, #EA580C 75%, #C2410C 100%);"></span>

@@ -102,4 +102,14 @@ class LeafletMapComponentTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', $html);
         $this->assertStringContainsString('<svg', $html);
     }
+
+    public function test_el_banner_y_la_leyenda_heatmap_inician_ocultos_con_clase_hidden(): void
+    {
+        $view = $this->blade('<x-leaflet-map />');
+
+        $view->assertSee('data-map-banner', false)
+            ->assertSee('class="hidden px-5 py-2.5', false)
+            ->assertSee('data-heatmap-legend', false)
+            ->assertSee('class="hidden inline-flex items-center gap-2', false);
+    }
 }
