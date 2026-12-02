@@ -1,0 +1,56 @@
+services:
+  hub_db:
+    image: postgis/postgis:18-3.7
+    container_name: centinela_hub_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${HUB_DB_NAME:-centinela_hub}
+      POSTGRES_USER: ${HUB_DB_USER:-hub_user}
+      POSTGRES_PASSWORD: ${HUB_DB_PASSWORD:?HUB_DB_PASSWORD es obligatorio}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - hub_pgdata:/var/lib/postgresql/data
+      - ./init-hub-db.sql:/docker-entrypoint-initdb.d/init-hub-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${HUB_DB_USER:-hub_user} -d ${HUB_DB_NAME:-centinela_hub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 180s
+    networks:
+      - hub_internal
+
+  hub_api:
+    build:
+      context: ../..
+      dockerfile: deploy/hub/Dockerfile.prod
+    image: centinela-hub-api:prod
+    container_name: centinela_hub_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${HUB_DB_USER:-hub_user}:${HUB_DB_PASSWORD}@hub_db:5432/${HUB_DB_NAME:-centinela_hub}
+    depends_on:
+      hub_db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8001/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - hub_internal
+      - centinela_proxy
+
+networks:
+  hub_internal:
+    name: centinela_hub_internal
+    driver: bridge
+  centinela_proxy:
+    external: true
+    name: centinela_proxy
+
+volumes:
+  hub_pgdata:

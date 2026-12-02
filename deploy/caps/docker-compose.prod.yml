@@ -1,0 +1,90 @@
+x-caps-app-common: &caps-app-common
+  image: centinela-caps-app:prod
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    DB_HOST: caps_db
+    DB_PORT: 5432
+  volumes:
+    - caps_storage:/var/www/html/storage
+  depends_on:
+    caps_db:
+      condition: service_healthy
+  networks:
+    - caps_internal
+
+services:
+  caps_db:
+    image: postgis/postgis:18-3.7
+    container_name: centinela_caps_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-centinela}
+      POSTGRES_USER: ${DB_USERNAME:-centinela}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD es obligatorio}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - caps_pgdata:/var/lib/postgresql/data
+      - ./init-caps-db.sh:/docker-entrypoint-initdb.d/20-init-caps-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USERNAME:-centinela} -d ${DB_DATABASE:-centinela}"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 180s
+    networks:
+      - caps_internal
+
+  caps_app:
+    <<: *caps-app-common
+    build:
+      context: ../..
+      dockerfile: deploy/caps/Dockerfile.prod
+      target: app
+    container_name: centinela_caps_app
+    command: ["php-fpm"]
+
+  caps_web:
+    build:
+      context: ../..
+      dockerfile: deploy/caps/Dockerfile.prod
+      target: web
+    image: centinela-caps-web:prod
+    container_name: centinela_caps_web
+    restart: unless-stopped
+    depends_on:
+      - caps_app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/up || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - caps_internal
+      - centinela_proxy
+
+  caps_worker:
+    <<: *caps-app-common
+    pull_policy: never
+    container_name: centinela_caps_worker
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+
+  caps_scheduler:
+    <<: *caps-app-common
+    pull_policy: never
+    container_name: centinela_caps_scheduler
+    command: ["php", "artisan", "schedule:work"]
+
+networks:
+  caps_internal:
+    name: centinela_caps_internal
+    driver: bridge
+  centinela_proxy:
+    external: true
+    name: centinela_proxy
+
+volumes:
+  caps_pgdata:
+  caps_storage:

@@ -1,58 +1,127 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Centinela — Triage Digital (MTS) y Alerta Temprana Epidemiológica para CAPS
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**Trabajo Integrador Final (TIF)** — Tecnicatura Universitaria en Programación  
+**Universidad Tecnológica Nacional (FRRe)** — Extensión Áulica Formosa Capital (IPP)  
+**Autores:** Budiño, Valeria · González, Enrique Maximiliano · Pineda, Antonio Gabriel  
+**Director / Tutor:** Mg. Federico Horacio Britez  
 
-## About Laravel
+> **Aviso Institucional y Alcance Clínico:** **Centinela** es un desarrollo funcional de carácter **estrictamente académico** y **no está habilitado para operar como sistema clínico productivo** con datos reales sin completar previamente las medidas técnicas y organizativas pendientes en [docs/compliance/ley_25326_audit.md](docs/compliance/ley_25326_audit.md). El algoritmo Manchester integrado constituye una herramienta de soporte a la priorización y **no sustituye el criterio del profesional sanitario**.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Arquitectura Edge-to-Hub (*Offline-First* · Ley N° 25.326)
+- **Nodo CAPS (Edge On-Premise):** PHP `8.5.12`, Laravel `13`, Livewire `4.4`, PostgreSQL `18` + PostGIS `3.7` (`centinela`, SRID `4326`, **113 barrios oficiales**), Tailwind v3 y Leaflet (`1.9.4` + `leaflet.heat`) empaquetados localmente sin CDN.
+- **Hub Analítico (`backend_analytics/`):** Python `3.12`, FastAPI + Pydantic (`extra="forbid"`), base PostgreSQL aislada `centinela_hub` (`hub_user` sin `CONNECT` sobre `centinela`) y modelo predictivo `RandomForestClassifier` (`rf-v1.0`) correlacionado con Open-Meteo (`-26.18, -58.17`).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## 🚀 Guía de Inicio Rápido (Entorno Contenerizado con Docker)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+El entorno de desarrollo de **Centinela** está completamente contenerizado para garantizar paridad exacta de versiones entre todos los integrantes del equipo sin requerir instalaciones nativas en el host:
+- **PHP:** `8.5.12` (`pdo_pgsql`, `pgsql`, `mbstring`, `xml`, `curl`, `zip`, `intl`, `bcmath`, `opcache`)
+- **Composer:** `2.11.2`
+- **Node.js:** `v26.13.0` + `npm`
+- **Base de Datos Espacial:** `postgis/postgis:18-3.7` (**PostgreSQL 18 + PostGIS 3.7**)
+- **Usuario no-root:** Mapeado a `UID:GID` (`1000:1000`) del host.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 1. Prerrequisitos
+Asegúrate de contar únicamente con:
+- **Docker** y **Docker Compose v2+**
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
+### 2. Variables de Entorno
+Copiar la plantilla de configuración antes de levantar los contenedores:
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+cp .env.example .env
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Verifica que la sección de base de datos en `.env` coincida con:
+```env
+DB_CONNECTION=pgsql
+DB_HOST=postgres
+DB_PORT=5432
+DB_DATABASE=centinela
+DB_USERNAME=centinela
+DB_PASSWORD=centinela_secret
+DB_SCHEMA=centinela,public
+```
 
-## Contributing
+### 3. Construir y Levantar los Contenedores (`app` y `postgres`)
+Construir la imagen de aplicación e iniciar los servicios en segundo plano:
+```bash
+docker compose up -d --build
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### 4. Instalación de Dependencias y Clave de Aplicación
+Ejecutar Composer, NPM y generar la `APP_KEY` dentro del contenedor `app`:
+```bash
+docker compose exec app composer install
+docker compose exec app npm install
+docker compose exec app php artisan key:generate
+```
 
-## Code of Conduct
+### 5. Ejecutar Migraciones
+El esquema `centinela` y la extensión espacial `postgis` se configuran automáticamente:
+```bash
+docker compose exec app php artisan migrate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### 6. Servidores en Segundo Plano, Compilación y Pruebas
+Al levantar el entorno con `docker compose up -d`, el contenedor `app` inicia **automáticamente en segundo plano**:
+- **Backend Laravel:** `http://localhost:8000`
+- **Frontend Vite (HMR):** `http://localhost:5173`
 
-## Security Vulnerabilities
+Si deseas generar el build estático de producción manualmente:
+```bash
+docker compose exec app npm run build
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Para ejecutar la suite de pruebas (PHPUnit 12):
+```bash
+docker compose exec app php artisan test
+```
 
-## License
+### 7. Apagar el Entorno
+Para detener y dar de baja todos los contenedores y procesos en segundo plano (`artisan serve`, `vite` y `postgres`), liberando los puertos `8000`, `5173` y `5432` para trabajar en otros proyectos:
+```bash
+docker compose down
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### 8. Activar Hooks Locales de Git (Protección de Claves Jira)
+Para evitar que un commit o push incluya accidentalmente claves `CEN-xxx` de otras tareas y dispare automatizaciones erróneas en Jira, activá los hooks versionados del repositorio una sola vez (compatibles con Linux y Git Bash en Windows):
+```bash
+git config core.hooksPath .githooks
+```
+
+---
+
+### 9. Escenario Offline de Demostración (`DemoScenarioSeeder`) y Cuentas Demo
+Para poblar el sistema con los **113 barrios oficiales**, serie climática de 14 días, 50 pacientes sintéticos, 50 triages, 45 consultas cerradas y 1 auditoría *Clinical Override* (contraseña por defecto `CentinelaDemo2026!`, configurable en `CENTINELA_DEMO_PASSWORD`):
+
+```bash
+docker compose exec app php artisan db:seed --class=DemoScenarioSeeder
+```
+
+| Rol CAPS | Correo Demo | Módulo Inicial |
+| :--- | :--- | :--- |
+| Admisión / Mesa de Entrada | `admision@centinela.local` | `/pacientes` |
+| Enfermería de Triage | `triage@centinela.local` | `/triage` |
+| Médico de Guardia | `medico@centinela.local` | `/consultas` |
+| Dirección del CAPS | `director@centinela.local` | `/dashboard` |
+
+### 10. Verificación Multientorno (`648` pruebas automatizadas)
+```bash
+docker compose exec -T app php artisan test
+docker compose exec -T app ./vendor/bin/pint --test
+docker compose exec -T app npm run test:js
+docker compose exec -T hub_analytics pytest -q
+```
+
+### 11. Documentación Técnica y Auditorías
+- Manual operativo CAPS: [docs/manuals/manual_operativo_caps.md](docs/manuals/manual_operativo_caps.md)
+- Diccionario de base de datos y ERD: [docs/database_dictionary.md](docs/database_dictionary.md)
+- Playbook de despliegue aislado (Docker / Caddy 2): [docs/deploy/vps_playbook.md](docs/deploy/vps_playbook.md)
+- Auditoría Ley N° 25.326 y *Privacy by Design*: [docs/compliance/ley_25326_audit.md](docs/compliance/ley_25326_audit.md)
+- Auditoría OWASP Top 10: [docs/security/owasp_audit.md](docs/security/owasp_audit.md)
+- Informe Green Software (SCI ISO/IEC 21031): [docs/sustainability/green_software_report.md](docs/sustainability/green_software_report.md)
+- Guion de defensa offline en 5 actos: [docs/defense/demo_script.md](docs/defense/demo_script.md)
+- Informe Técnico Final TIF: [docs/thesis/informe_final_tfi.md](docs/thesis/informe_final_tfi.md)
