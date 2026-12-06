@@ -31,4 +31,16 @@ class GuestLayoutTest extends TestCase
         $response->assertDontSee('fonts.bunny.net', false);
         $response->assertDontSee('fonts.googleapis.com', false);
     }
+
+    public function test_login_muestra_titulo_de_seccion_y_favicons_de_centinela(): void
+    {
+        $response = $this->get('/login');
+
+        $response->assertOk();
+        $response->assertSee('<title>Ingresar · Centinela</title>', false);
+        $response->assertSee('favicon.svg', false);
+        $response->assertSee('favicon.ico', false);
+        $response->assertSee('apple-touch-icon.png', false);
+        $response->assertSee('site.webmanifest', false);
+    }
 }

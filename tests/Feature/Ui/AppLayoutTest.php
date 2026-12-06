@@ -80,4 +80,23 @@ class AppLayoutTest extends TestCase
         $this->assertStringContainsString('x-on:mouseenter', $sidebarHtml);
         $this->assertStringContainsString('x-on:mouseleave', $sidebarHtml);
     }
+
+    public function test_el_layout_incluye_titulo_dinamico_y_pack_completo_de_favicons(): void
+    {
+        $response = $this->actingAs($this->usuario())->get('/dashboard');
+
+        $response->assertOk();
+        $response->assertSee('<title>Inicio · Centinela</title>', false);
+        $response->assertSee('favicon.svg', false);
+        $response->assertSee('favicon.ico', false);
+        $response->assertSee('apple-touch-icon.png', false);
+        $response->assertSee('site.webmanifest', false);
+        $response->assertSee('name="theme-color" content="#0B4F55"', false);
+
+        foreach (['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'site.webmanifest'] as $asset) {
+            $path = public_path($asset);
+            $this->assertFileExists($path);
+            $this->assertGreaterThan(0, filesize($path), "El archivo public/{$asset} no puede estar vacío.");
+        }
+    }
 }
