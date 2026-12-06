@@ -8,10 +8,7 @@
                 </p>
             </div>
             <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-petroleo border border-line">
-                    <span class="w-2 h-2 rounded-full bg-brand-turquesa"></span>
-                    Nodo Edge Activo
-                </span>
+                <livewire:dashboard.hub-connection-status />
             </div>
         </div>
     </x-slot>
