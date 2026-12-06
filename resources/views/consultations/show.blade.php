@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Consultorio">
     <x-slot name="header">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>

@@ -119,7 +119,7 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 
 | ID | Control | Norma / principio | Evidencia | Prueba automatizada | Estado |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| C-01 | Sin registro público: solo el CAPS crea cuentas | Art. 9 · PbD "privacidad por defecto" | `routes/auth.php` (rutas `register` eliminadas) | `PersonalDataProtectionTest::test_no_existe_registro_publico_de_cuentas`, `test_la_pantalla_de_bienvenida_no_ofrece_registrarse` | Cumple |
+| C-01 | Sin registro público: solo el CAPS crea cuentas | Art. 9 · PbD "privacidad por defecto" | `routes/auth.php` (rutas `register` eliminadas) | `PersonalDataProtectionTest::test_no_existe_registro_publico_de_cuentas`, `test_la_raiz_redirige_al_login_y_no_ofrece_registrarse` | Cumple |
 | C-02 | Toda ruta con datos exige sesión | Art. 9 | `routes/web.php:11-47` (`auth`, `verified`) | `test_un_visitante_sin_sesion_no_accede_a_datos` (7 rutas), `test_el_consultorio_exige_sesion` | Cumple |
 | C-03 | Control de acceso por rol (RBAC, 4 roles) | Arts. 9 y 10 · "necesidad de saber" | `app/Providers/AppServiceProvider.php:26-55` | `tests/Feature/Auth/RoleAccessTest.php` (matriz rol × ruta) | Cumple |
 | C-04 | Contraseñas con hash bcrypt (12 rondas) y nunca serializadas | Art. 9 | `app/Models/User.php:16` y `:31`; `BCRYPT_ROUNDS=12` | `test_las_contrasenas_se_guardan_con_hash_y_no_se_serializan` | Cumple |
@@ -154,7 +154,7 @@ Solo recibe el payload disociado del contrato §4.1 (`docs/specs/00_contracts.md
 ### H-01 · Registro público de cuentas con acceso al padrón — **Alta — Resuelto**
 - **Descripción:** la ruta `/register` del kit de autenticación seguía habilitada. Toda cuenta nueva tomaba el rol por defecto `admission` (`users.role`) y, como el modelo `User` no implementa `MustVerifyEmail`, el middleware `verified` no frenaba el acceso.
 - **Impacto:** cualquier persona conectada a la red del CAPS podía crearse un usuario y consultar el padrón `/pacientes` (DNI, nombre, teléfono y domicilio) o dar de alta pacientes. Contradice los arts. 9 y 10.
-- **Remediación aplicada:** se eliminaron las rutas `register`, el controlador `RegisteredUserController` y la vista de registro. Las cuentas del personal se crean por *seeders*. La pantalla de bienvenida deja de mostrar el enlace.
+- **Remediación aplicada:** se eliminaron las rutas `register`, el controlador `RegisteredUserController` y la vista de registro. Las cuentas del personal se crean por *seeders*. La ruta raíz (`/`) redirige directamente al login sin enlace de registro.
 - **Verificación:** `test_no_existe_registro_publico_de_cuentas` comprueba que GET y POST devuelven 404 y que no se crea el usuario.
 - **Pendiente asociado:** pantalla de gestión de usuarios para dirección, planificada para un próximo sprint.
 

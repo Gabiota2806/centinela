@@ -19,23 +19,23 @@ class SecurityHeadersMiddlewareTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{string, int}>
      */
     public static function rutasPublicas(): array
     {
         return [
-            'inicio' => ['/'],
-            'login' => ['/login'],
-            'recuperar contraseña' => ['/forgot-password'],
+            'inicio' => ['/', 302],
+            'login' => ['/login', 200],
+            'recuperar contraseña' => ['/forgot-password', 200],
         ];
     }
 
     #[DataProvider('rutasPublicas')]
-    public function test_rutas_publicas_emiten_cabeceras_de_seguridad_owasp(string $ruta): void
+    public function test_rutas_publicas_emiten_cabeceras_de_seguridad_owasp(string $ruta, int $estadoEsperado): void
     {
         $response = $this->get($ruta);
 
-        $response->assertOk();
+        $response->assertStatus($estadoEsperado);
         $this->assertSecurityHeadersPresent($response);
     }
 

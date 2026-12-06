@@ -1,4 +1,4 @@
-<x-guest-layout>
+<x-guest-layout title="Ingresar">
     <div class="mb-6">
         <h2 class="text-2xl font-bold text-ink">Ingresá al sistema</h2>
         <p class="mt-1 text-sm text-ink-muted">{{ config('centinela.node_name') }}</p>

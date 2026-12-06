@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Geo;
 
 use App\Enums\ConsultationStatus;
+use App\Enums\TriageStatus;
 use App\Models\Consultation;
 use App\Models\Neighborhood;
 use App\Models\Patient;
@@ -103,7 +104,10 @@ class GeoSpatialNeighborhoodsApiTest extends TestCase
 
         // 3 consultas febriles dentro de los últimos 7 días
         foreach (['sospecha_dengue', 'sindrome_febril_inespecifico', 'ira'] as $febrileDiagnosis) {
-            $triage = Triage::factory()->create(['patient_id' => $patient->id]);
+            $triage = Triage::factory()->create([
+                'patient_id' => $patient->id,
+                'status' => TriageStatus::COMPLETED,
+            ]);
             Consultation::factory()->create([
                 'triage_id' => $triage->id,
                 'doctor_id' => $doctor->id,
@@ -115,7 +119,10 @@ class GeoSpatialNeighborhoodsApiTest extends TestCase
         }
 
         // 1 consulta no febril reciente (suma a total_consultations_7d, no a febrile_cases_7d)
-        $nonFebrileTriage = Triage::factory()->create(['patient_id' => $patient->id]);
+        $nonFebrileTriage = Triage::factory()->create([
+            'patient_id' => $patient->id,
+            'status' => TriageStatus::COMPLETED,
+        ]);
         Consultation::factory()->create([
             'triage_id' => $nonFebrileTriage->id,
             'doctor_id' => $doctor->id,
@@ -126,7 +133,10 @@ class GeoSpatialNeighborhoodsApiTest extends TestCase
         ]);
 
         // 1 consulta febril antigua (> 7 días) que debe quedar excluida
-        $oldTriage = Triage::factory()->create(['patient_id' => $patient->id]);
+        $oldTriage = Triage::factory()->create([
+            'patient_id' => $patient->id,
+            'status' => TriageStatus::COMPLETED,
+        ]);
         Consultation::factory()->create([
             'triage_id' => $oldTriage->id,
             'doctor_id' => $doctor->id,

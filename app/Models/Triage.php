@@ -37,6 +37,18 @@ class Triage extends Model
     use HasFactory;
 
     /**
+     * Retorna el triage activo más reciente de un paciente, si existe.
+     */
+    public static function findActiveForPatient(int $patientId): ?self
+    {
+        return self::query()
+            ->where('patient_id', $patientId)
+            ->active()
+            ->latest('id')
+            ->first(['id', 'status']);
+    }
+
+    /**
      * @return array<string, string|class-string>
      */
     protected function casts(): array

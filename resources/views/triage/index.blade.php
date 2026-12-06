@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Triage MTS">
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <div>
