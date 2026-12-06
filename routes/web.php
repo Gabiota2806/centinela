@@ -2,10 +2,15 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Models\Triage;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::get('/', function (Request $request) {
+    if ($request->user() !== null) {
+        return redirect()->route($request->user()->homeRoute());
+    }
+
+    return redirect()->route('login');
 });
 
 Route::get('/dashboard', function () {

@@ -41,9 +41,10 @@ class PersonalDataProtectionTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'intruso@example.com']);
     }
 
-    public function test_la_pantalla_de_bienvenida_no_ofrece_registrarse(): void
+    public function test_la_raiz_redirige_al_login_y_no_ofrece_registrarse(): void
     {
-        $this->get('/')->assertOk()->assertDontSee('/register');
+        $this->get('/')->assertRedirect(route('login'));
+        $this->get('/login')->assertOk()->assertDontSee('/register');
     }
 
     /**
