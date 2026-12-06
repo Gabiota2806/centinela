@@ -28,7 +28,9 @@ class MedicalQueuePerformanceTest extends TestCase
 
         Triage::factory()
             ->count($cantidad)
-            ->for(Patient::factory()->state(['neighborhood_id' => $barrio->id]))
+            ->state([
+                'patient_id' => Patient::factory()->state(['neighborhood_id' => $barrio->id]),
+            ])
             ->sequence(
                 ['status' => TriageStatus::PENDING_CONSULTATION],
                 ['status' => TriageStatus::CALLED],
@@ -67,7 +69,8 @@ class MedicalQueuePerformanceTest extends TestCase
             ->pluck('QUERY PLAN')
             ->implode("\n");
 
-        $this->assertStringContainsString('idx_triages_active_queue', $plan);
+        $this->assertStringNotContainsString('Seq Scan', $plan);
+        $this->assertMatchesRegularExpression('/idx_triages_active_queue|uq_triages_one_active_per_patient/', $plan);
     }
 
     public function test_la_consulta_de_cola_activa_responde_en_menos_de_20_ms(): void

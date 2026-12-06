@@ -11,7 +11,10 @@ use App\Models\Triage;
 use App\Services\ManchesterTriageService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -304,20 +307,65 @@ class EvaluatePatient extends Component
         $priority = $evaluation['priority'];
         $activeDiscriminatorCodes = array_keys(array_filter($this->discriminators));
 
-        $triage = Triage::create([
-            'patient_id' => $this->patientId,
-            'user_id' => Auth::id(),
-            'symptoms' => trim($this->symptoms),
-            'vital_signs' => array_merge($normalizedVitals, [
-                'discriminators' => $activeDiscriminatorCodes,
-                'calculated_discriminator' => $evaluation['discriminator'],
-            ]),
-            'algorithmic_priority' => $priority,
-            'final_priority' => $priority,
-            'is_override' => false,
-            'target_wait_minutes' => $evaluation['target_wait_minutes'],
-            'status' => TriageStatus::PENDING_CONSULTATION,
-        ]);
+        try {
+            [$triage, $blockingTriage] = DB::transaction(function () use ($normalizedVitals, $activeDiscriminatorCodes, $evaluation, $priority): array {
+                $patient = Patient::query()->whereKey($this->patientId)->lockForUpdate()->first();
+
+                if ($patient === null) {
+                    return [null, null];
+                }
+
+                $activeTriage = Triage::findActiveForPatient($patient->id);
+                if ($activeTriage !== null) {
+                    return [null, $activeTriage];
+                }
+
+                $created = Triage::create([
+                    'patient_id' => $patient->id,
+                    'user_id' => Auth::id(),
+                    'symptoms' => trim($this->symptoms),
+                    'vital_signs' => array_merge($normalizedVitals, [
+                        'discriminators' => $activeDiscriminatorCodes,
+                        'calculated_discriminator' => $evaluation['discriminator'],
+                    ]),
+                    'algorithmic_priority' => $priority,
+                    'final_priority' => $priority,
+                    'is_override' => false,
+                    'target_wait_minutes' => $evaluation['target_wait_minutes'],
+                    'status' => TriageStatus::PENDING_CONSULTATION,
+                ]);
+
+                return [$created, null];
+            });
+        } catch (UniqueConstraintViolationException|QueryException $exception) {
+            if (! ($exception instanceof UniqueConstraintViolationException || (string) $exception->getCode() === '23505')) {
+                throw $exception;
+            }
+
+            $blockingTriage = $this->patientId !== null ? Triage::findActiveForPatient($this->patientId) : null;
+            $ticket = $blockingTriage !== null ? PrintTicket::ticketNumber($blockingTriage->id) : null;
+            $this->addError(
+                'patientId',
+                $ticket !== null
+                    ? "El paciente ya posee un triage activo en curso (#{$ticket}). No se puede registrar un nuevo ingreso duplicado."
+                    : 'El paciente ya posee un triage activo en curso. No se puede registrar un nuevo ingreso duplicado.'
+            );
+
+            return;
+        }
+
+        if ($blockingTriage !== null) {
+            $ticket = PrintTicket::ticketNumber($blockingTriage->id);
+            $this->addError('patientId', "El paciente ya posee un triage activo en curso (#{$ticket}). No se puede registrar un nuevo ingreso duplicado.");
+
+            return;
+        }
+
+        if ($triage === null) {
+            $this->addError('patientId', 'El paciente seleccionado no es válido.');
+
+            return;
+        }
 
         $patientName = $this->patient?->full_name ?? '';
 
