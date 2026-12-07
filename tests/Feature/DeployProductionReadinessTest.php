@@ -22,7 +22,7 @@ class DeployProductionReadinessTest extends TestCase
 
         $this->seed(DemoSeeder::class);
 
-        $this->assertSame(4, User::count());
+        $this->assertSame(5, User::count());
         $this->assertGreaterThan(0, $firstNeighborhoodCount);
         $this->assertSame($firstNeighborhoodCount, DB::table('neighborhoods')->count());
 
@@ -31,6 +31,7 @@ class DeployProductionReadinessTest extends TestCase
             'triage@centinela.local' => UserRole::TRIAGE_NURSE,
             'medico@centinela.local' => UserRole::DOCTOR,
             'director@centinela.local' => UserRole::DIRECTOR,
+            'admin@centinela.local' => UserRole::ADMIN,
         ];
 
         foreach ($expectedRoles as $email => $role) {

@@ -32,15 +32,23 @@ class RoleAccessTest extends TestCase
             'admisión → pacientes' => [UserRole::ADMISSION, '/pacientes', 200],
             'admisión → triage' => [UserRole::ADMISSION, '/triage', 403],
             'admisión → consultas' => [UserRole::ADMISSION, '/consultas', 403],
+            'admisión → personal' => [UserRole::ADMISSION, '/personal', 403],
             'triage → pacientes' => [UserRole::TRIAGE_NURSE, '/pacientes', 200],
             'triage → triage' => [UserRole::TRIAGE_NURSE, '/triage', 200],
             'triage → consultas' => [UserRole::TRIAGE_NURSE, '/consultas', 403],
+            'triage → personal' => [UserRole::TRIAGE_NURSE, '/personal', 403],
             'médico → pacientes' => [UserRole::DOCTOR, '/pacientes', 403],
             'médico → triage' => [UserRole::DOCTOR, '/triage', 200],
             'médico → consultas' => [UserRole::DOCTOR, '/consultas', 200],
+            'médico → personal' => [UserRole::DOCTOR, '/personal', 403],
             'dirección → pacientes' => [UserRole::DIRECTOR, '/pacientes', 200],
             'dirección → triage' => [UserRole::DIRECTOR, '/triage', 200],
             'dirección → consultas' => [UserRole::DIRECTOR, '/consultas', 200],
+            'dirección → personal' => [UserRole::DIRECTOR, '/personal', 403],
+            'administrador → personal' => [UserRole::ADMIN, '/personal', 200],
+            'administrador → pacientes' => [UserRole::ADMIN, '/pacientes', 403],
+            'administrador → triage' => [UserRole::ADMIN, '/triage', 403],
+            'administrador → consultas' => [UserRole::ADMIN, '/consultas', 403],
         ];
     }
 
@@ -94,6 +102,14 @@ class RoleAccessTest extends TestCase
             ->assertSee('Admisión')
             ->assertSee('Nuevo paciente')
             ->assertSee('Triage MTS')
+            ->assertDontSee('Consultas')
+            ->assertDontSee('Personal');
+
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->get('/personal')
+            ->assertSee('Personal')
+            ->assertDontSee('Triage MTS')
             ->assertDontSee('Consultas');
     }
 }

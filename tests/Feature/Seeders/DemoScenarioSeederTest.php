@@ -50,7 +50,7 @@ class DemoScenarioSeederTest extends TestCase
         // Segunda corrida: idempotencia estricta sin duplicados.
         $this->seed(DemoScenarioSeeder::class);
 
-        $this->assertSame(4, $firstCounts['users']);
+        $this->assertSame(5, $firstCounts['users']);
         $this->assertSame(113, $firstCounts['neighborhoods']);
         $this->assertSame(14, $firstCounts['weather']);
         $this->assertSame(1, $firstCounts['settings']);

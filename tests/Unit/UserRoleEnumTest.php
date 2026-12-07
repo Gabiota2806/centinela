@@ -14,17 +14,18 @@ use Tests\TestCase;
 class UserRoleEnumTest extends TestCase
 {
     /**
-     * Verifica que el Enum contenga exactamente los 4 roles con sus valores string especificados.
+     * Verifica que el Enum contenga exactamente los 5 roles con sus valores string especificados.
      */
-    public function test_user_role_enum_has_exact_four_cases_and_backing_values(): void
+    public function test_user_role_enum_has_exact_five_cases_and_backing_values(): void
     {
         $cases = UserRole::cases();
 
-        $this->assertCount(4, $cases);
+        $this->assertCount(5, $cases);
         $this->assertSame('admission', UserRole::ADMISSION->value);
         $this->assertSame('triage_nurse', UserRole::TRIAGE_NURSE->value);
         $this->assertSame('doctor', UserRole::DOCTOR->value);
         $this->assertSame('director', UserRole::DIRECTOR->value);
+        $this->assertSame('admin', UserRole::ADMIN->value);
     }
 
     /**
@@ -36,6 +37,7 @@ class UserRoleEnumTest extends TestCase
         $this->assertSame('Enfermero de Triage', UserRole::TRIAGE_NURSE->label());
         $this->assertSame('Médico de Guardia', UserRole::DOCTOR->label());
         $this->assertSame('Dirección de CAPS', UserRole::DIRECTOR->label());
+        $this->assertSame('Administrador del Sistema', UserRole::ADMIN->label());
     }
 
     /**
@@ -47,6 +49,7 @@ class UserRoleEnumTest extends TestCase
         $this->assertSame('triage.index', UserRole::TRIAGE_NURSE->homeRoute());
         $this->assertSame('consultations.index', UserRole::DOCTOR->homeRoute());
         $this->assertSame('dashboard', UserRole::DIRECTOR->homeRoute());
+        $this->assertSame('users.index', UserRole::ADMIN->homeRoute());
     }
 
     /**
@@ -59,6 +62,7 @@ class UserRoleEnumTest extends TestCase
         $this->assertFalse($admission->isTriageNurse());
         $this->assertFalse($admission->isDoctor());
         $this->assertFalse($admission->isDirector());
+        $this->assertFalse($admission->isAdmin());
         $this->assertSame('patients.index', $admission->homeRoute());
 
         $nurse = new User(['role' => UserRole::TRIAGE_NURSE]);
@@ -66,6 +70,7 @@ class UserRoleEnumTest extends TestCase
         $this->assertTrue($nurse->isTriageNurse());
         $this->assertFalse($nurse->isDoctor());
         $this->assertFalse($nurse->isDirector());
+        $this->assertFalse($nurse->isAdmin());
         $this->assertSame('triage.index', $nurse->homeRoute());
 
         $doctor = new User(['role' => UserRole::DOCTOR]);
@@ -73,6 +78,7 @@ class UserRoleEnumTest extends TestCase
         $this->assertFalse($doctor->isTriageNurse());
         $this->assertTrue($doctor->isDoctor());
         $this->assertFalse($doctor->isDirector());
+        $this->assertFalse($doctor->isAdmin());
         $this->assertSame('consultations.index', $doctor->homeRoute());
 
         $director = new User(['role' => UserRole::DIRECTOR]);
@@ -80,6 +86,15 @@ class UserRoleEnumTest extends TestCase
         $this->assertFalse($director->isTriageNurse());
         $this->assertFalse($director->isDoctor());
         $this->assertTrue($director->isDirector());
+        $this->assertFalse($director->isAdmin());
         $this->assertSame('dashboard', $director->homeRoute());
+
+        $admin = new User(['role' => UserRole::ADMIN]);
+        $this->assertFalse($admin->isAdmission());
+        $this->assertFalse($admin->isTriageNurse());
+        $this->assertFalse($admin->isDoctor());
+        $this->assertFalse($admin->isDirector());
+        $this->assertTrue($admin->isAdmin());
+        $this->assertSame('users.index', $admin->homeRoute());
     }
 }
