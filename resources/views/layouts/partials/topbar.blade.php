@@ -46,9 +46,10 @@
                 <p class="text-sm font-semibold truncate">{{ config('centinela.node_name') }}</p>
             </div>
 
-            <x-dropdown-link :href="route('profile.edit')">
-                Mi perfil
-            </x-dropdown-link>
+            <div class="px-4 py-2 border-b border-line">
+                <p class="text-xs font-semibold text-ink truncate">{{ $user->name }}</p>
+                <p class="text-xs text-ink-muted truncate">{{ $user->email }}</p>
+            </div>
 
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

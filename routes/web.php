@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\ProfileController;
 use App\Models\Triage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -47,13 +46,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('/epidemiologia/configuracion', 'epidemiology.settings')
         ->middleware('can:access-epidemiology')
         ->name('epidemiology.settings');
-});
 
-Route::middleware('auth')->group(function () {
-    Route::get('/perfil', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/perfil', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/perfil', [ProfileController::class, 'destroy'])->name('profile.destroy');
-    Route::get('/profile', fn () => redirect()->route('profile.edit', [], 301));
+    // Gestión de personal del CAPS (exclusiva del rol Administrador del Sistema).
+    Route::view('/personal', 'users.index')
+        ->middleware('can:manage-users')
+        ->name('users.index');
 });
 
 require __DIR__.'/auth.php';
