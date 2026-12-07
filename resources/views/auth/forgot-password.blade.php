@@ -6,6 +6,13 @@
         </p>
     </div>
 
+    <div class="mb-5 rounded-xl border border-brand-turquesa/30 bg-brand-50 px-4 py-3 text-xs text-brand-petroleo flex items-start gap-2.5">
+        <x-icon name="shield-check" class="w-4 h-4 shrink-0 mt-0.5" />
+        <p>
+            Al iniciar sesión con tu nueva contraseña seguirá siendo necesaria tu <strong>verificación en dos pasos (2FA)</strong>. Si perdiste acceso al autenticador, solicitá el reinicio al Administrador del CAPS.
+        </p>
+    </div>
+
     <x-auth-session-status class="mb-4" :status="session('status')" />
 
     <form method="POST" action="{{ route('password.email') }}">

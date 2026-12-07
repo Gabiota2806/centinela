@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Jobs\BroadcastRateLimitUnlockedJob;
 use Illuminate\Auth\AuthenticationException;
@@ -22,6 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
         $middleware->append(SecurityHeadersMiddleware::class);
+        $middleware->appendToGroup('web', [
+            EnsureUserIsActive::class,
+            EnsurePasswordChanged::class,
+        ]);
+        $middleware->appendToGroup('api', [
+            EnsureUserIsActive::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
@@ -60,7 +69,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 0,
                 24,
             );
-            $redirectUrl = route('login');
+            $redirectUrl = match (true) {
+                $request->routeIs('two-factor.challenge*') => route('two-factor.challenge'),
+                $request->routeIs('two-factor.setup*') => route('two-factor.setup'),
+                default => route('login'),
+            };
             $wsEnabled = config('broadcasting.default') === 'reverb'
                 && filled(config('centinela.reverb_client.key'));
 

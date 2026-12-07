@@ -88,6 +88,7 @@ return [
         'password_reset_per_minute' => (int) env('SECURITY_RATE_LIMIT_PASSWORD_RESET', 5),
         'password_confirm_per_minute' => (int) env('SECURITY_RATE_LIMIT_PASSWORD_CONFIRM', 5),
         'password_update_per_minute' => (int) env('SECURITY_RATE_LIMIT_PASSWORD_UPDATE', 6),
+        'two_factor_per_minute' => (int) env('SECURITY_RATE_LIMIT_TWO_FACTOR', 5),
     ],
 
 ];

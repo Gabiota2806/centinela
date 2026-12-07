@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -30,11 +32,23 @@ class PasswordResetLinkController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        // We will send the password reset link to this user. Once we have attempted
-        // to send the link, we will examine the response then see the message we
-        // need to show to the user. Finally, we'll send out a proper response.
+        $email = Str::lower($request->string('email')->trim()->toString());
+        $user = User::query()->where('email', $email)->first();
+
+        if ($user === null) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => __('passwords.user')]);
+        }
+
+        if (! $user->isActive()) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => trans('auth.inactive')]);
+        }
+
         $status = Password::sendResetLink(
-            $request->only('email')
+            ['email' => $email]
         );
 
         return $status == Password::RESET_LINK_SENT

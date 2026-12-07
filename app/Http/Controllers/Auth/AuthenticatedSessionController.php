@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\Auth\TwoFactorSessionManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,14 +23,17 @@ class AuthenticatedSessionController extends Controller
     /**
      * Handle an incoming authentication request.
      */
-    public function store(LoginRequest $request): RedirectResponse
+    public function store(LoginRequest $request, TwoFactorSessionManager $twoFactorSession): RedirectResponse
     {
-        $request->authenticate();
+        $user = $request->authenticate();
 
-        $request->session()->regenerate();
+        $twoFactorSession->begin($request, $user, $request->boolean('remember'));
 
-        // CEN-15: cada rol inicia en su módulo (docs/specs/auth/spec.md §4).
-        return redirect()->intended(route($request->user()->homeRoute(), absolute: false));
+        if ($user->hasTwoFactorEnabled()) {
+            return redirect()->route('two-factor.challenge');
+        }
+
+        return redirect()->route('two-factor.setup');
     }
 
     /**
