@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zip \
         intl \
         bcmath \
+        pcntl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Composer 2.11.2

@@ -41,7 +41,7 @@ class AuthRoleAccessTest extends TestCase
             ],
             'director redirects to /dashboard' => [
                 UserRole::DIRECTOR,
-                '/dashboard',
+                '/inicio',
                 'Dirección de CAPS',
             ],
         ];
@@ -61,7 +61,7 @@ class AuthRoleAccessTest extends TestCase
             'role' => $role,
         ]);
 
-        $response = $this->post('/login', [
+        $response = $this->post('/ingresar', [
             'email' => $user->email,
             'password' => 'password',
         ]);
@@ -156,8 +156,8 @@ class AuthRoleAccessTest extends TestCase
      */
     public function test_unauthenticated_guest_is_redirected_to_login(): void
     {
-        foreach (['/pacientes', '/triage', '/consultas', '/dashboard'] as $protectedUri) {
-            $this->get($protectedUri)->assertRedirect('/login');
+        foreach (['/pacientes', '/triage', '/consultas', '/inicio'] as $protectedUri) {
+            $this->get($protectedUri)->assertRedirect('/ingresar');
         }
     }
 }

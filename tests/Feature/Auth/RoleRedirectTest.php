@@ -21,7 +21,7 @@ class RoleRedirectTest extends TestCase
             'admisión' => [UserRole::ADMISSION, '/pacientes'],
             'enfermería de triage' => [UserRole::TRIAGE_NURSE, '/triage'],
             'médico de guardia' => [UserRole::DOCTOR, '/consultas'],
-            'dirección' => [UserRole::DIRECTOR, '/dashboard'],
+            'dirección' => [UserRole::DIRECTOR, '/inicio'],
         ];
     }
 
@@ -30,7 +30,7 @@ class RoleRedirectTest extends TestCase
     {
         $user = User::factory()->create(['role' => $role]);
 
-        $response = $this->post('/login', [
+        $response = $this->post('/ingresar', [
             'email' => $user->email,
             'password' => 'password',
         ]);
@@ -43,7 +43,7 @@ class RoleRedirectTest extends TestCase
     {
         $user = User::factory()->triageNurse()->create(['name' => 'Lucía Gómez']);
 
-        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+        $this->post('/ingresar', ['email' => $user->email, 'password' => 'password'])
             ->assertRedirect('/triage');
 
         $this->get('/triage')

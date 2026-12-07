@@ -17,7 +17,7 @@ class AppLayoutTest extends TestCase
     {
         config(['centinela.node_name' => 'CAPS B° San Miguel']);
 
-        $response = $this->actingAs($this->usuario())->get('/dashboard');
+        $response = $this->actingAs($this->usuario())->get('/inicio');
 
         $response->assertOk();
         $response->assertSee('CAPS B° San Miguel');
@@ -28,12 +28,12 @@ class AppLayoutTest extends TestCase
     {
         $user = User::factory()->director()->make(['id' => 1]);
 
-        $this->actingAs($user)->get('/dashboard')->assertSee('Dirección de CAPS');
+        $this->actingAs($user)->get('/inicio')->assertSee('Dirección de CAPS');
     }
 
     public function test_el_layout_incluye_la_barra_lateral_colapsable(): void
     {
-        $response = $this->actingAs($this->usuario())->get('/dashboard');
+        $response = $this->actingAs($this->usuario())->get('/inicio');
 
         $response->assertSee('data-testid="sidebar"', false);
         $response->assertSee('data-testid="sidebar-collapse"', false);
@@ -47,7 +47,7 @@ class AppLayoutTest extends TestCase
             ['label' => 'Módulo futuro', 'route' => 'modulo.inexistente', 'icon' => 'activity'],
         ]]);
 
-        $response = $this->actingAs($this->usuario())->get('/dashboard');
+        $response = $this->actingAs($this->usuario())->get('/inicio');
 
         $response->assertSee('Inicio');
         $response->assertDontSee('Módulo futuro');
@@ -55,14 +55,14 @@ class AppLayoutTest extends TestCase
 
     public function test_el_layout_no_muestra_el_logo_de_laravel(): void
     {
-        $response = $this->actingAs($this->usuario())->get('/dashboard');
+        $response = $this->actingAs($this->usuario())->get('/inicio');
 
         $response->assertDontSee('M305.8 81.125', false);
     }
 
     public function test_el_sidebar_no_duplica_mi_perfil_ni_cerrar_sesion_y_tiene_control_en_el_borde_con_modo_inteligente(): void
     {
-        $html = $this->actingAs($this->usuario())->get('/dashboard')->assertOk()->getContent();
+        $html = $this->actingAs($this->usuario())->get('/inicio')->assertOk()->getContent();
 
         $this->assertSame(1, substr_count((string) $html, 'Mi perfil'));
         $this->assertSame(1, substr_count((string) $html, 'Cerrar sesión'));
@@ -83,7 +83,7 @@ class AppLayoutTest extends TestCase
 
     public function test_el_layout_incluye_titulo_dinamico_y_pack_completo_de_favicons(): void
     {
-        $response = $this->actingAs($this->usuario())->get('/dashboard');
+        $response = $this->actingAs($this->usuario())->get('/inicio');
 
         $response->assertOk();
         $response->assertSee('<title>Inicio · Centinela</title>', false);

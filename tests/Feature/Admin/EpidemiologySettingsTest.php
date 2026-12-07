@@ -59,7 +59,7 @@ class EpidemiologySettingsTest extends TestCase
     public function test_guest_is_redirected_to_login(): void
     {
         $this->get(route('epidemiology.settings'))
-            ->assertRedirect('/login');
+            ->assertRedirect('/ingresar');
     }
 
     public function test_sidebar_shows_epidemiology_link_only_to_director(): void
@@ -68,12 +68,12 @@ class EpidemiologySettingsTest extends TestCase
         $doctor = User::factory()->create(['role' => UserRole::DOCTOR]);
 
         $this->actingAs($director)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertSee(route('epidemiology.settings'), false);
 
         $this->actingAs($doctor)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertDontSee(route('epidemiology.settings'), false);
     }

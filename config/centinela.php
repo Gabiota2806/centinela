@@ -34,6 +34,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Cliente WebSocket (Laravel Reverb + Echo)
+    |--------------------------------------------------------------------------
+    |
+    | Parámetros públicos de conexión WebSocket desde el navegador (separados del
+    | host interno Docker `REVERB_HOST` usado por PHP para emitir eventos).
+    |
+    */
+
+    'reverb_client' => [
+        'key' => env('VITE_REVERB_APP_KEY', env('REVERB_APP_KEY', '')),
+        'host' => env('VITE_REVERB_HOST', env('REVERB_HOST', 'localhost')),
+        'port' => (int) env('VITE_REVERB_PORT', env('REVERB_PORT', 8080)),
+        'scheme' => env('VITE_REVERB_SCHEME', env('REVERB_SCHEME', 'http')),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Zona horaria de visualización
     |--------------------------------------------------------------------------
     |

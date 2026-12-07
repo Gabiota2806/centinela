@@ -50,7 +50,7 @@ class PatientDirectoryTest extends TestCase
 
     public function test_invitado_es_redirigido_al_login(): void
     {
-        $this->get('/pacientes')->assertRedirect('/login');
+        $this->get('/pacientes')->assertRedirect('/ingresar');
     }
 
     public function test_medico_recibe_403_al_montar_el_componente_directamente(): void

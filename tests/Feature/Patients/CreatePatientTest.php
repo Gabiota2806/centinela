@@ -106,7 +106,7 @@ class CreatePatientTest extends TestCase
 
     public function test_sin_sesion_redirige_al_login(): void
     {
-        $this->get('/pacientes/nuevo')->assertRedirect('/login');
+        $this->get('/pacientes/nuevo')->assertRedirect('/ingresar');
     }
 
     public function test_carga_exitosa_persiste_paciente_y_triage_atomicamente(): void
