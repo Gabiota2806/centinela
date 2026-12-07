@@ -110,7 +110,7 @@ class DemoScenarioSeederTest extends TestCase
         $sanMiguel = Neighborhood::query()->where('name', 'San Miguel')->firstOrFail();
 
         $dashboardHtml = (string) $this->actingAs($director)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertSee('8 barrios en riesgo alto de brote')
             ->assertSee('Casos febriles sobre el umbral (5 en 7 días)')

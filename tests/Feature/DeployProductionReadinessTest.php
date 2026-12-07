@@ -47,9 +47,9 @@ class DeployProductionReadinessTest extends TestCase
             'X-Forwarded-Proto' => 'https',
             'X-Forwarded-Host' => 'caps.centinela.example',
             'X-Forwarded-Port' => '443',
-        ])->get('/dashboard');
+        ])->get('/inicio');
 
-        $response->assertRedirect('https://caps.centinela.example/login');
+        $response->assertRedirect('https://caps.centinela.example/ingresar');
     }
 
     public function test_production_compose_files_isolate_caps_and_hub_networks_without_db_ports(): void

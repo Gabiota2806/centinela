@@ -26,7 +26,7 @@ class HubConnectionStatusTest extends TestCase
         $user = User::factory()->make(['id' => 1]);
 
         $this->actingAs($user)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertDontSee('Nodo Edge Activo')
             ->assertSeeLivewire(HubConnectionStatus::class);

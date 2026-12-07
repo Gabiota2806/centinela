@@ -104,7 +104,7 @@ class ConsultationRoomTest extends TestCase
     {
         $triage = $this->enConsulta();
 
-        $this->get("/consultas/{$triage->id}")->assertRedirect('/login');
+        $this->get("/consultas/{$triage->id}")->assertRedirect('/ingresar');
     }
 
     public function test_la_ruta_renderiza_el_consultorio(): void

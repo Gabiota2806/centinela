@@ -402,7 +402,7 @@ class FullSystemE2ETest extends TestCase
 
         // 8. DASHBOARD + ALERTAS + VISOR LEAFLET + MODAL DE BARRIO sin PII.
         $dashboardResponse = $this->actingAs($this->director)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertSeeLivewire(EpidemiologicalAlerts::class)
             ->assertSeeLivewire(NeighborhoodDetailModal::class)
@@ -657,7 +657,7 @@ class FullSystemE2ETest extends TestCase
         $this->actingAs($this->doctor)->getJson('/api/v1/geo/neighborhoods')->assertOk();
 
         // Cabeceras defensivas OWASP en respuestas HTML y API JSON.
-        $htmlResponse = $this->actingAs($this->director)->get('/dashboard')->assertOk();
+        $htmlResponse = $this->actingAs($this->director)->get('/inicio')->assertOk();
         $htmlResponse->assertHeader('X-Frame-Options', 'DENY');
         $htmlResponse->assertHeader('X-Content-Type-Options', 'nosniff');
         $htmlResponse->assertHeader('Content-Security-Policy');

@@ -192,8 +192,8 @@ class NeighborhoodDetailModalTest extends TestCase
 
     public function test_el_dashboard_monta_el_modal_para_roles_epidemiologicos(): void
     {
-        $this->actingAs($this->director)->get('/dashboard')->assertSeeLivewire(NeighborhoodDetailModal::class);
-        $this->actingAs(User::factory()->admission()->create())->get('/dashboard')->assertDontSeeLivewire(NeighborhoodDetailModal::class);
+        $this->actingAs($this->director)->get('/inicio')->assertSeeLivewire(NeighborhoodDetailModal::class);
+        $this->actingAs(User::factory()->admission()->create())->get('/inicio')->assertDontSeeLivewire(NeighborhoodDetailModal::class);
     }
 
     public function test_no_expone_datos_personales_ni_emojis(): void

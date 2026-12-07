@@ -44,7 +44,7 @@ class PersonalDataProtectionTest extends TestCase
     public function test_la_raiz_redirige_al_login_y_no_ofrece_registrarse(): void
     {
         $this->get('/')->assertRedirect(route('login'));
-        $this->get('/login')->assertOk()->assertDontSee('/register');
+        $this->get('/ingresar')->assertOk()->assertDontSee('/register');
     }
 
     /**
@@ -57,23 +57,23 @@ class PersonalDataProtectionTest extends TestCase
             'alta de pacientes' => ['/pacientes/nuevo'],
             'triage' => ['/triage'],
             'cola médica' => ['/consultas'],
-            'dashboard' => ['/dashboard'],
+            'dashboard' => ['/inicio'],
             'configuración epidemiológica' => ['/epidemiologia/configuracion'],
-            'perfil' => ['/profile'],
+            'perfil' => ['/perfil'],
         ];
     }
 
     #[DataProvider('rutasConDatosPersonales')]
     public function test_un_visitante_sin_sesion_no_accede_a_datos(string $ruta): void
     {
-        $this->get($ruta)->assertRedirect('/login');
+        $this->get($ruta)->assertRedirect('/ingresar');
     }
 
     public function test_el_consultorio_exige_sesion(): void
     {
         $triage = Triage::factory()->create(['status' => TriageStatus::IN_CONSULTATION]);
 
-        $this->get("/consultas/{$triage->id}")->assertRedirect('/login');
+        $this->get("/consultas/{$triage->id}")->assertRedirect('/ingresar');
     }
 
     public function test_las_contrasenas_se_guardan_con_hash_y_no_se_serializan(): void
@@ -95,12 +95,12 @@ class PersonalDataProtectionTest extends TestCase
         $user = User::factory()->create(['password' => 'clave-correcta-123']);
 
         foreach (range(1, 5) as $intento) {
-            $this->post('/login', ['email' => $user->email, 'password' => "incorrecta-{$intento}"])
+            $this->post('/ingresar', ['email' => $user->email, 'password' => "incorrecta-{$intento}"])
                 ->assertSessionHasErrors('email');
         }
 
         // Ni siquiera la contraseña correcta entra mientras dura el bloqueo (throttle:auth-login).
-        $this->post('/login', ['email' => $user->email, 'password' => 'clave-correcta-123'])
+        $this->post('/ingresar', ['email' => $user->email, 'password' => 'clave-correcta-123'])
             ->assertStatus(429)
             ->assertHeader('Retry-After');
         $this->assertGuest();
@@ -127,7 +127,7 @@ class PersonalDataProtectionTest extends TestCase
         Triage::factory()->create(['patient_id' => $paciente->id, 'status' => TriageStatus::COMPLETED]);
 
         $html = $this->actingAs(User::factory()->{$estado}()->create())
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->getContent();
 

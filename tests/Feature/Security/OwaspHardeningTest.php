@@ -35,13 +35,13 @@ class OwaspHardeningTest extends TestCase
         ]);
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->post('/login', [
+            $this->post('/ingresar', [
                 'email' => $user->email,
                 'password' => 'clave-incorrecta',
             ])->assertStatus(302);
         }
 
-        $blocked = $this->post('/login', [
+        $blocked = $this->post('/ingresar', [
             'email' => $user->email,
             'password' => 'clave-incorrecta',
         ]);
@@ -51,7 +51,7 @@ class OwaspHardeningTest extends TestCase
 
         // Otra cuenta desde la misma IP no queda bloqueada por un único usuario fallido
         // hasta alcanzar el umbral global anti password-spraying por IP.
-        $otherAccount = $this->post('/login', [
+        $otherAccount = $this->post('/ingresar', [
             'email' => 'otra-cuenta@caps.local',
             'password' => 'clave-incorrecta',
         ]);
@@ -61,13 +61,13 @@ class OwaspHardeningTest extends TestCase
     public function test_rate_limiting_bloquea_password_spraying_masivo_desde_misma_ip(): void
     {
         for ($attempt = 1; $attempt <= 20; $attempt++) {
-            $this->post('/login', [
+            $this->post('/ingresar', [
                 'email' => "usuario{$attempt}@caps.local",
                 'password' => 'clave-incorrecta',
             ])->assertStatus(302);
         }
 
-        $this->post('/login', [
+        $this->post('/ingresar', [
             'email' => 'usuario21@caps.local',
             'password' => 'clave-incorrecta',
         ])->assertStatus(429);
@@ -77,12 +77,12 @@ class OwaspHardeningTest extends TestCase
     {
         // El registro público no existe (docs/compliance/ley_25326_audit.md, H-01).
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->post('/forgot-password', [
+            $this->post('/recuperar-contrasena', [
                 'email' => 'nadie@caps.local',
             ])->assertStatus(302);
         }
 
-        $this->post('/forgot-password', [
+        $this->post('/recuperar-contrasena', [
             'email' => 'nadie@caps.local',
         ])->assertStatus(429);
     }
@@ -92,24 +92,24 @@ class OwaspHardeningTest extends TestCase
         $user = User::factory()->create();
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->actingAs($user)->post('/confirm-password', [
+            $this->actingAs($user)->post('/confirmar-contrasena', [
                 'password' => 'clave-erronea',
             ])->assertStatus(302);
         }
 
-        $this->actingAs($user)->post('/confirm-password', [
+        $this->actingAs($user)->post('/confirmar-contrasena', [
             'password' => 'clave-erronea',
         ])->assertStatus(429);
 
         for ($attempt = 1; $attempt <= 6; $attempt++) {
-            $this->actingAs($user)->put('/password', [
+            $this->actingAs($user)->put('/contrasena', [
                 'current_password' => 'clave-erronea',
                 'password' => 'NuevaClave123!',
                 'password_confirmation' => 'NuevaClave123!',
             ])->assertStatus(302);
         }
 
-        $this->actingAs($user)->put('/password', [
+        $this->actingAs($user)->put('/contrasena', [
             'current_password' => 'clave-erronea',
             'password' => 'NuevaClave123!',
             'password_confirmation' => 'NuevaClave123!',
@@ -205,12 +205,12 @@ class OwaspHardeningTest extends TestCase
         $registered = User::factory()->admission()->create(['email' => 'atacante-reg@caps.local']);
 
         $this->actingAs($registered)
-            ->patch('/profile', [
+            ->patch('/perfil', [
                 'name' => 'Atacante Perfil',
                 'email' => 'atacante-reg@caps.local',
                 'role' => UserRole::DIRECTOR->value,
             ])
-            ->assertRedirect('/profile');
+            ->assertRedirect('/perfil');
 
         $registered->refresh();
         $this->assertSame(UserRole::ADMISSION, $registered->role);
