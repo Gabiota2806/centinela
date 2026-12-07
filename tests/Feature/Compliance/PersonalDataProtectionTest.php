@@ -59,8 +59,18 @@ class PersonalDataProtectionTest extends TestCase
             'cola médica' => ['/consultas'],
             'dashboard' => ['/inicio'],
             'configuración epidemiológica' => ['/epidemiologia/configuracion'],
-            'perfil' => ['/perfil'],
+            'gestión de personal' => ['/personal'],
         ];
+    }
+
+    public function test_no_existe_autoedicion_ni_autoeliminacion_de_perfil_hallazgo_h04(): void
+    {
+        $user = User::factory()->director()->create();
+
+        $this->actingAs($user)->get('/perfil')->assertNotFound();
+        $this->actingAs($user)->patch('/perfil', ['name' => 'Otro'])->assertNotFound();
+        $this->actingAs($user)->delete('/perfil', ['password' => 'password'])->assertNotFound();
+        $this->actingAs($user)->get('/profile')->assertNotFound();
     }
 
     #[DataProvider('rutasConDatosPersonales')]
@@ -78,7 +88,7 @@ class PersonalDataProtectionTest extends TestCase
 
     public function test_las_contrasenas_se_guardan_con_hash_y_no_se_serializan(): void
     {
-        $user = User::factory()->create(['password' => 'clave-en-claro-123']);
+        $user = User::factory()->withTwoFactor()->create(['password' => 'clave-en-claro-123']);
 
         $guardada = (string) $user->getRawOriginal('password');
         $this->assertNotSame('clave-en-claro-123', $guardada);
@@ -88,6 +98,8 @@ class PersonalDataProtectionTest extends TestCase
         $serializado = $user->fresh()->toArray();
         $this->assertArrayNotHasKey('password', $serializado);
         $this->assertArrayNotHasKey('remember_token', $serializado);
+        $this->assertArrayNotHasKey('two_factor_secret', $serializado);
+        $this->assertArrayNotHasKey('two_factor_recovery_codes', $serializado);
     }
 
     public function test_el_login_se_bloquea_tras_cinco_intentos_fallidos(): void

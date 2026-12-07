@@ -41,6 +41,11 @@ class DemoSeeder extends Seeder
                 'email' => 'director@centinela.local',
                 'role' => UserRole::DIRECTOR,
             ],
+            [
+                'name' => 'Administrador del Sistema',
+                'email' => 'admin@centinela.local',
+                'role' => UserRole::ADMIN,
+            ],
         ];
 
         foreach ($users as $item) {

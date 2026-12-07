@@ -37,14 +37,26 @@ class NewPasswordController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        // Here we will attempt to reset the user's password. If it is successful we
-        // will update the password on an actual user model and persist it to the
-        // database. Otherwise we will parse the error and return the response.
+        $email = Str::lower($request->string('email')->trim()->toString());
+        $targetUser = User::query()->where('email', $email)->first();
+
+        if ($targetUser !== null && ! $targetUser->isActive()) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => trans('auth.inactive')]);
+        }
+
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            [
+                'email' => $email,
+                'password' => $request->input('password'),
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $request->input('token'),
+            ],
             function (User $user) use ($request) {
                 $user->forceFill([
                     'password' => Hash::make($request->password),
+                    'must_change_password' => false,
                     'remember_token' => Str::random(60),
                 ])->save();
 

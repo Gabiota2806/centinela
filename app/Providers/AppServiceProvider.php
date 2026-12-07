@@ -44,6 +44,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('access-epidemiology', fn (User $user) => $user->role === UserRole::DIRECTOR
         );
 
+        Gate::define('manage-users', fn (User $user) => $user->role === UserRole::ADMIN
+        );
+
         // Reglas de dominio previas: se revisan en los Sprints 3 y 4.
         Gate::define('admit-patient', fn (User $user) => in_array($user->role, [UserRole::ADMISSION, UserRole::TRIAGE_NURSE], true)
         );
@@ -105,6 +108,13 @@ class AppServiceProvider extends ServiceProvider
             $subject = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
 
             return Limit::perMinute($limit)->by('password-update|'.$subject.'|'.$request->ip());
+        });
+
+        RateLimiter::for('auth-two-factor', static function (Request $request): Limit {
+            $limit = max(1, (int) config('security.rate_limits.two_factor_per_minute', 5));
+            $subject = (string) ($request->session()->get('two_factor.pending_user_id') ?? 'guest');
+
+            return Limit::perMinute($limit)->by('two-factor|'.$subject.'|'.$request->ip());
         });
     }
 }

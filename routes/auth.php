@@ -4,16 +4,17 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
+use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Auth\NewPasswordController;
-use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\TwoFactorSetupController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
-    // Sin registro público: las cuentas del personal las crea el CAPS (seeders),
-    // ver docs/compliance/ley_25326_audit.md (hallazgo de registro abierto).
+    // Sin registro público: las cuentas del personal las crea el Administrador del CAPS.
 
     Route::get('ingresar', [AuthenticatedSessionController::class, 'create'])
         ->name('login');
@@ -22,6 +23,23 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:auth-login');
 
     Route::get('login', fn () => redirect()->route('login', [], 301));
+
+    Route::get('autenticacion/configurar', [TwoFactorSetupController::class, 'create'])
+        ->name('two-factor.setup');
+
+    Route::post('autenticacion/configurar', [TwoFactorSetupController::class, 'store'])
+        ->middleware('throttle:auth-two-factor')
+        ->name('two-factor.setup.store');
+
+    Route::get('autenticacion/verificar', [TwoFactorChallengeController::class, 'create'])
+        ->name('two-factor.challenge');
+
+    Route::post('autenticacion/verificar', [TwoFactorChallengeController::class, 'store'])
+        ->middleware('throttle:auth-two-factor')
+        ->name('two-factor.challenge.store');
+
+    Route::post('autenticacion/cancelar', [TwoFactorChallengeController::class, 'cancel'])
+        ->name('two-factor.cancel');
 
     Route::get('recuperar-contrasena', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
@@ -50,6 +68,19 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('autenticacion/codigos-recuperacion', [TwoFactorSetupController::class, 'showRecoveryCodes'])
+        ->name('two-factor.recovery-codes');
+
+    Route::post('autenticacion/codigos-recuperacion/confirmar', [TwoFactorSetupController::class, 'acknowledgeRecoveryCodes'])
+        ->name('two-factor.recovery-codes.acknowledge');
+
+    Route::get('cambiar-contrasena', [ForcePasswordChangeController::class, 'create'])
+        ->name('password.force.edit');
+
+    Route::put('cambiar-contrasena', [ForcePasswordChangeController::class, 'update'])
+        ->middleware('throttle:auth-password-update')
+        ->name('password.force.update');
+
     Route::get('verificar-correo', EmailVerificationPromptController::class)
         ->name('verification.notice');
 
@@ -70,10 +101,6 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:auth-password-confirm');
 
     Route::get('confirm-password', fn () => redirect()->route('password.confirm', [], 301));
-
-    Route::put('contrasena', [PasswordController::class, 'update'])
-        ->middleware('throttle:auth-password-update')
-        ->name('password.update');
 
     Route::post('salir', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

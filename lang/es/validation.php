@@ -25,6 +25,7 @@ return [
     'digits' => 'El campo :attribute debe tener :digits dígitos.',
     'digits_between' => 'El campo :attribute debe tener entre :min y :max dígitos.',
     'email' => 'Ingresá un :attribute válido.',
+    'enum' => 'El valor seleccionado para :attribute no es válido.',
     'exists' => 'El valor seleccionado para :attribute no es válido.',
     'filled' => 'El campo :attribute es obligatorio.',
     'gt' => [
@@ -90,5 +91,6 @@ return [
         'role' => 'rol',
         'token' => 'token de restablecimiento',
         'code' => 'código de verificación',
+        'recovery_code' => 'código de recuperación',
     ],
 ];

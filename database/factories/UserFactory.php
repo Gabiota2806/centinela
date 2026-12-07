@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\Auth\TotpService;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -53,6 +54,39 @@ class UserFactory extends Factory
     public function director(): static
     {
         return $this->state(fn (array $attributes) => ['role' => UserRole::DIRECTOR]);
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => UserRole::ADMIN]);
+    }
+
+    public function deactivated(): static
+    {
+        return $this->state(fn (array $attributes) => ['deactivated_at' => now()]);
+    }
+
+    public function mustChangePassword(): static
+    {
+        return $this->state(fn (array $attributes) => ['must_change_password' => true]);
+    }
+
+    /**
+     * @param  list<string>|null  $plainRecoveryCodes
+     */
+    public function withTwoFactor(?string $secret = null, ?array $plainRecoveryCodes = null): static
+    {
+        return $this->state(function () use ($secret, $plainRecoveryCodes): array {
+            $totp = app(TotpService::class);
+            $resolvedSecret = $secret ?? $totp->generateSecret();
+            $codes = $plainRecoveryCodes ?? $totp->generateRecoveryCodes();
+
+            return [
+                'two_factor_secret' => $resolvedSecret,
+                'two_factor_recovery_codes' => $totp->hashRecoveryCodes($codes),
+                'two_factor_confirmed_at' => now(),
+            ];
+        });
     }
 
     /**

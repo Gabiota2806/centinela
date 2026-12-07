@@ -51,6 +51,62 @@ function bindPasswordVisibilityToggles() {
     });
 }
 
+function bindTwoFactorControls() {
+    document.addEventListener('click', async (event) => {
+        const copyBtn = event.target instanceof Element ? event.target.closest('[data-copy-text]') : null;
+        if (copyBtn instanceof HTMLButtonElement) {
+            const text = copyBtn.dataset.copyText ?? '';
+            if (text && navigator.clipboard?.writeText) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    const original = copyBtn.dataset.originalLabel ?? copyBtn.textContent?.trim() ?? 'Copiar';
+                    copyBtn.dataset.originalLabel = original;
+                    copyBtn.textContent = copyBtn.dataset.copyFeedback ?? 'Copiado';
+                    window.setTimeout(() => {
+                        copyBtn.textContent = original;
+                    }, 2000);
+                } catch {
+                    // El usuario puede seleccionar y copiar manualmente el texto visible.
+                }
+            }
+            return;
+        }
+
+        const toggleBtn = event.target instanceof Element ? event.target.closest('[data-two-factor-toggle]') : null;
+        if (!(toggleBtn instanceof HTMLButtonElement)) {
+            return;
+        }
+
+        const form = toggleBtn.closest('[data-two-factor-form]');
+        const totpPanel = form?.querySelector('[data-two-factor-totp-panel]');
+        const recoveryPanel = form?.querySelector('[data-two-factor-recovery-panel]');
+        const totpInput = totpPanel?.querySelector('input');
+        const recoveryInput = recoveryPanel?.querySelector('input');
+        if (!totpPanel || !recoveryPanel || !(totpInput instanceof HTMLInputElement) || !(recoveryInput instanceof HTMLInputElement)) {
+            return;
+        }
+
+        const showingRecovery = !recoveryPanel.classList.contains('hidden');
+        if (showingRecovery) {
+            recoveryPanel.classList.add('hidden');
+            recoveryInput.disabled = true;
+            recoveryInput.value = '';
+            totpPanel.classList.remove('hidden');
+            totpInput.disabled = false;
+            totpInput.focus();
+            toggleBtn.textContent = 'Usar un código de recuperación';
+        } else {
+            totpPanel.classList.add('hidden');
+            totpInput.disabled = true;
+            totpInput.value = '';
+            recoveryPanel.classList.remove('hidden');
+            recoveryInput.disabled = false;
+            recoveryInput.focus();
+            toggleBtn.textContent = 'Usar código de 6 dígitos del autenticador';
+        }
+    });
+}
+
 async function bootRateLimitWebSocket() {
     if (typeof document === 'undefined') {
         return;
@@ -67,6 +123,7 @@ async function bootRateLimitWebSocket() {
 
 if (typeof document !== 'undefined') {
     bindPasswordVisibilityToggles();
+    bindTwoFactorControls();
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {

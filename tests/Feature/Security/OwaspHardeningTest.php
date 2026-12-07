@@ -89,7 +89,7 @@ class OwaspHardeningTest extends TestCase
 
     public function test_rate_limiting_protege_confirmacion_y_actualizacion_de_contrasena(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->mustChangePassword()->create();
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
             $this->actingAs($user)->post('/confirmar-contrasena', [
@@ -102,14 +102,14 @@ class OwaspHardeningTest extends TestCase
         ])->assertStatus(429);
 
         for ($attempt = 1; $attempt <= 6; $attempt++) {
-            $this->actingAs($user)->put('/contrasena', [
+            $this->actingAs($user)->put('/cambiar-contrasena', [
                 'current_password' => 'clave-erronea',
                 'password' => 'NuevaClave123!',
                 'password_confirmation' => 'NuevaClave123!',
             ])->assertStatus(302);
         }
 
-        $this->actingAs($user)->put('/contrasena', [
+        $this->actingAs($user)->put('/cambiar-contrasena', [
             'current_password' => 'clave-erronea',
             'password' => 'NuevaClave123!',
             'password_confirmation' => 'NuevaClave123!',
@@ -199,21 +199,22 @@ class OwaspHardeningTest extends TestCase
         $triageResponse->assertSee('<script>document.cookie</script>');
     }
 
-    public function test_perfil_bloquea_escalada_de_privilegios_por_mass_assignment(): void
+    public function test_sin_perfil_ni_autoedicion_se_bloquea_escalada_de_privilegios(): void
     {
-        // Sin registro público, el atacante es una cuenta legítima de admisión creada por el CAPS.
+        // La vista /perfil fue eliminada (H-04) y la gestión de roles es exclusiva del Administrador.
         $registered = User::factory()->admission()->create(['email' => 'atacante-reg@caps.local']);
 
-        $this->actingAs($registered)
-            ->patch('/perfil', [
-                'name' => 'Atacante Perfil',
-                'email' => 'atacante-reg@caps.local',
-                'role' => UserRole::DIRECTOR->value,
-            ])
-            ->assertRedirect('/perfil');
+        $this->actingAs($registered)->get('/perfil')->assertNotFound();
+        $this->actingAs($registered)->patch('/perfil', [
+            'name' => 'Atacante Perfil',
+            'role' => UserRole::ADMIN->value,
+        ])->assertNotFound();
+        $this->actingAs($registered)->delete('/perfil', ['password' => 'password'])->assertNotFound();
+        $this->actingAs($registered)->get('/profile')->assertNotFound();
 
         $registered->refresh();
         $this->assertSame(UserRole::ADMISSION, $registered->role);
+        $this->actingAs($registered)->get('/personal')->assertForbidden();
         $this->actingAs($registered)->get('/epidemiologia/configuracion')->assertForbidden();
     }
 

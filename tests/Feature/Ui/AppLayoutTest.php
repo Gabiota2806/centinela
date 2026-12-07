@@ -60,11 +60,11 @@ class AppLayoutTest extends TestCase
         $response->assertDontSee('M305.8 81.125', false);
     }
 
-    public function test_el_sidebar_no_duplica_mi_perfil_ni_cerrar_sesion_y_tiene_control_en_el_borde_con_modo_inteligente(): void
+    public function test_el_layout_elimina_mi_perfil_no_duplica_cerrar_sesion_y_tiene_control_en_el_borde_con_modo_inteligente(): void
     {
         $html = $this->actingAs($this->usuario())->get('/inicio')->assertOk()->getContent();
 
-        $this->assertSame(1, substr_count((string) $html, 'Mi perfil'));
+        $this->assertSame(0, substr_count((string) $html, 'Mi perfil'));
         $this->assertSame(1, substr_count((string) $html, 'Cerrar sesión'));
 
         preg_match('/<aside[^>]*data-testid="sidebar"[^>]*>.*?<\/aside>/s', (string) $html, $matches);

@@ -45,7 +45,8 @@ class SpanishLocalizationAndRoutesTest extends TestCase
         $user = User::factory()->director()->create();
 
         $this->actingAs($user)->get('/dashboard')->assertStatus(301)->assertRedirect('/inicio');
-        $this->actingAs($user)->get('/profile')->assertStatus(301)->assertRedirect('/perfil');
+        $this->actingAs($user)->get('/profile')->assertNotFound();
+        $this->actingAs($user)->get('/perfil')->assertNotFound();
         $this->actingAs($user)->get('/confirm-password')->assertStatus(301)->assertRedirect('/confirmar-contrasena');
         $this->actingAs($user)->get('/verify-email')->assertStatus(301)->assertRedirect('/verificar-correo');
     }
@@ -54,7 +55,7 @@ class SpanishLocalizationAndRoutesTest extends TestCase
     {
         $this->get('/dashboard')->assertRedirect('/ingresar');
         $this->get('/inicio')->assertRedirect('/ingresar');
-        $this->get('/perfil')->assertRedirect('/ingresar');
+        $this->get('/personal')->assertRedirect('/ingresar');
     }
 
     public function test_los_errores_de_login_se_muestran_en_espanol(): void
