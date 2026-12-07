@@ -135,7 +135,7 @@ if [[ "${MODE}" == "all" || "${MODE}" == "caps" ]]; then
     docker exec centinela_caps_app runuser -u www-data -- php artisan route:cache
     docker exec centinela_caps_app runuser -u www-data -- php artisan view:cache
     docker exec centinela_caps_app runuser -u www-data -- php artisan event:cache
-    docker compose -f "${REPO_ROOT}/deploy/caps/docker-compose.prod.yml" up -d --remove-orphans caps_web caps_worker caps_scheduler
+    docker compose -f "${REPO_ROOT}/deploy/caps/docker-compose.prod.yml" up -d --remove-orphans caps_web caps_worker caps_scheduler caps_reverb
     docker exec centinela_caps_app runuser -u www-data -- php artisan queue:restart
 
     wait_healthy "centinela_caps_web" 90

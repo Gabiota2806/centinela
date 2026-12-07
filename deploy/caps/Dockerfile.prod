@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zip \
         intl \
         bcmath \
+        pcntl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Stage 1: dependencias PHP de produccion (--no-dev)

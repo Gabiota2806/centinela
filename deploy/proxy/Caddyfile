@@ -16,6 +16,7 @@
 		-Server
 	}
 
+	reverse_proxy /app* caps_reverb:8080
 	reverse_proxy caps_web:80
 }
 

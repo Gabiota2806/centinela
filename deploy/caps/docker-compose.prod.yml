@@ -77,6 +77,15 @@ services:
     container_name: centinela_caps_scheduler
     command: ["php", "artisan", "schedule:work"]
 
+  caps_reverb:
+    <<: *caps-app-common
+    pull_policy: never
+    container_name: centinela_caps_reverb
+    command: ["php", "artisan", "reverb:start", "--host=0.0.0.0", "--port=8080"]
+    networks:
+      - caps_internal
+      - centinela_proxy
+
 networks:
   caps_internal:
     name: centinela_caps_internal
