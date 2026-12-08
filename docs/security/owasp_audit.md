@@ -1,22 +1,29 @@
 # Auditoría de Seguridad OWASP Top 10 y Hardening de Aplicación
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Actualización final: **5 roles** (`/personal`), **2FA TOTP obligatorio**, eliminación de `/register` (`H-01`) y `/perfil` (`H-04`), CSP con `wss://` Reverb, **`0` avisos en `composer audit`** (`Laravel 13.45.0` / `Symfony 8.2.0`), trigger PostgreSQL inmutable y **86 tests (673 aserciones)** |
+| **`v1.0.0`** | 2026-11-28 | Enrique Maximiliano González | Auditoría inicial OWASP Top 10 (2021), `SecurityHeadersMiddleware` y rate limiting dual |
+
 - **Proyecto:** Centinela — Sistema de Gestión de Triage Digital y Alerta Temprana Epidemiológica (Nodo Edge CAPS)
 - **Estándar de Referencia:** OWASP Top 10 (2021) y Ley Nacional N° 25.326 de Protección de Datos Personales
-- **Fecha de Auditoría:** 2026-11-28
-- **Entorno Auditado:** Laravel `13.38.0`, Livewire `4.4.8`, PHP `8.5.12` (Docker usuario no-root `1000:1000`), PostgreSQL `18` + PostGIS `3.7`, Node.js `26.13.0`
-- **Responsable:** Enrique Maximiliano González
+- **Fecha de Auditoría:** 2026-12-08 *(auditoría base: 2026-11-28)*
+- **Entorno Auditado:** Laravel `13.45.0`, Livewire `4.4.8`, Laravel Reverb `1.14.0`, Symfony `8.2.0`, PHP `8.5.12` (Docker usuario no-root `1000:1000`), PostgreSQL `18` + PostGIS `3.7`, Node.js `26.13.0`
+- **Responsable:** Enrique Maximiliano González *(revisión base)* · Equipo Centinela *(actualización pre-defensa y producción)*
 
 ---
 
 ## 1. Resumen Ejecutivo
 
-Se realizó una auditoría de seguridad integral sobre el nodo periférico (Edge) de **Centinela** contrastando la arquitectura, el código fuente, las consultas SQL/PostGIS, las vistas Blade/Livewire, la configuración de sesiones/autenticación y las dependencias de terceros contra las 10 categorías de **OWASP Top 10 (2021)**.
+Se realizó una auditoría de seguridad integral sobre el nodo periférico (Edge) de **Centinela** contrastando la arquitectura, el código fuente, las consultas SQL/PostGIS, las vistas Blade/Livewire, la configuración de sesiones/autenticación, el proxy Caddy HTTPS y las dependencias de terceros contra las 10 categorías de **OWASP Top 10 (2021)**.
 
-Como resultado de la evaluación, se implementaron dos bloques de endurecimiento (*hardening*) en la aplicación:
-1. **Cabeceras HTTP defensivas globales** mediante `App\Http\Middleware\SecurityHeadersMiddleware` y configuración externalizada en `config/security.php` (registrado en `bootstrap/app.php`), incorporando `Content-Security-Policy` (CSP), `Strict-Transport-Security` (HSTS condicional), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Permitted-Cross-Domain-Policies` y supresión de `X-Powered-By`.
-2. **Rate Limiting estricto a nivel de middleware HTTP** sobre todos los endpoints sensibles de autenticación (`POST /login`, `POST /register`, `POST /forgot-password`, `POST /reset-password`, `POST /confirm-password` y `PUT /password`) definido en `App\Providers\AppServiceProvider` y aplicado en `routes/auth.php`, con protección dual por cuenta+IP y por IP global anti *password spraying*.
+Como resultado de la evaluación inicial y del endurecimiento posterior (`PR #36`–`#40` y release `v1.1.0`), la aplicación incorpora cuatro pilares defensivos verificados por pruebas automatizadas:
+1. **Cabeceras HTTP defensivas globales** mediante `App\Http\Middleware\SecurityHeadersMiddleware` y `config/security.php` (registrado en `bootstrap/app.php`), con `Content-Security-Policy` (incluyendo origen `wss://` de Reverb únicamente cuando `BROADCAST_CONNECTION=reverb`), `Strict-Transport-Security` (HSTS condicional), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Permitted-Cross-Domain-Policies` y supresión de `X-Powered-By`.
+2. **Rate Limiting estricto y reactivo** sobre endpoints sensibles (`POST /ingresar`, `POST /autenticacion/configurar`, `POST /autenticacion/verificar`, `POST /recuperar-contrasena`, `POST /restablecer-contrasena`, `POST /confirmar-contrasena` y `PUT /cambiar-contrasena`) definido en `App\Providers\AppServiceProvider` y aplicado en `routes/auth.php`, con protección dual por cuenta+IP y por IP global anti *password spraying*.
+3. **Autenticación reforzada y eliminación de vectores de auto-registro / autoborrado:** cierre definitivo de `/register` (`H-01` → `404`) y `/perfil` (`H-04` → `404`), alta exclusiva por `Administrador del Sistema` en `/personal` (`UserRole::ADMIN`), baja lógica (`deactivated_at` + `EnsureUserIsActive`), cambio obligatorio de contraseña temporal (`EnsurePasswordChanged`) y **2FA TOTP RFC 6238 obligatorio en los 5 roles** (`TotpService` offline).
+4. **Actualización completa de dependencias (`A06`):** `composer audit` en **`0` avisos** (`Laravel 13.45.0` y `Symfony 8.2.0`).
 
-Todas las defensas críticas fueron respaldadas mediante pruebas automatizadas PHPUnit 12 (`tests/Feature/Security/SecurityHeadersMiddlewareTest.php` y `tests/Feature/Security/OwaspHardeningTest.php`).
+Todas las defensas críticas fueron respaldadas mediante pruebas automatizadas PHPUnit 12 (`tests/Feature/Security/` y `tests/Feature/Auth/`).
 
 ---
 
@@ -24,16 +31,16 @@ Todas las defensas críticas fueron respaldadas mediante pruebas automatizadas P
 
 | Código | Categoría OWASP | Estado | Controles Verificados y Hardening Aplicado | Evidencia en Código / Pruebas |
 | :--- | :--- | :--- | :--- | :--- |
-| **A01** | Broken Access Control | **Cumple** | Matriz RBAC de 4 roles (`UserRole` Enum) mediante Gates en `AppServiceProvider`; middleware `auth`, `verified`, `can:*` en rutas; re-autorización explícita `$this->authorize(...)` tanto en `mount()` como en cada acción Livewire; protección contra *mass assignment* con `#[Fillable]` en todos los modelos y bloqueo de escalada de `role` en registro y perfil; CSRF activo en rutas `web`. | `app/Providers/AppServiceProvider.php`, `routes/web.php`, `app/Livewire/**/*.php`, `RoleAccessTest`, `OwaspHardeningTest` |
-| **A02** | Cryptographic Failures | **Cumple** | Contraseñas hasheadas con Bcrypt (`BCRYPT_ROUNDS=12`, cast `password => hashed` en `User`); atributos sensibles ocultos en serialización (`#[Hidden(['password', 'remember_token'])]`); cifrado de aplicación `AES-256-CBC`; HSTS automático ante conexiones HTTPS/TLS (`max-age=31536000; includeSubDomains`); cookies de sesión con `HttpOnly=true`, `SameSite=lax` y serialización `json`. | `config/app.php`, `config/session.php`, `config/security.php`, `.env.example`, `SecurityHeadersMiddlewareTest`, `OwaspHardeningTest` |
-| **A03** | Injection (SQLi / XSS) | **Cumple** | 100% de consultas Eloquent/Query Builder con *prepared statements* y parámetros enlazados (`?`) en todos los `whereRaw`, `orWhereRaw`, `orderByRaw` y `DB::selectOne` (incluyendo predicados espaciales PostGIS). Escape automático `{{ }}` en vistas Blade; el único `{!! $paths !!}` (`icon.blade.php`) opera sobre un diccionario interno cerrado de trazados SVG sin entrada de usuario. CSP activa como defensa en profundidad contra XSS. | `app/Models/Triage.php`, `app/Models/Neighborhood.php`, `app/Livewire/Patients/PatientDirectory.php`, `resources/views/components/icon.blade.php`, `OwaspHardeningTest` |
-| **A04** | Insecure Design | **Cumple** | Separación física Edge↔Hub por **Ley N° 25.326** (PII nunca abandona el CAPS); máquina de estados clínica con transiciones atómicas (`transitionTo` con guard condicional y `lockForUpdate` en re-evaluaciones); inmutabilidad médico-legal de `triage_audit_logs` bloqueando `UPDATE`/`DELETE` por excepción de dominio (`ImmutableModelException`); limitación de abuso por tasa en flujos críticos de cuenta. | `docs/specs/00_contracts.md`, `app/Models/Triage.php`, `app/Models/TriageAuditLog.php`, `TriageAuditLogImmutableTest`, `MedicalQueueWorkflowTest` |
-| **A05** | Security Misconfiguration | **Hardening aplicado** | Middleware global `SecurityHeadersMiddleware` aplicado a todas las respuestas (incluyendo `403` y `404`), eliminación de `X-Powered-By`, aislamiento de orígenes Vite HMR únicamente a `APP_ENV=local` con `public/hot` presente, ejecución del contenedor Docker bajo usuario no-root (`1000:1000`), y guía de endurecimiento de `.env` para producción (`APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`). | `config/security.php`, `app/Http/Middleware/SecurityHeadersMiddleware.php`, `bootstrap/app.php`, `Dockerfile`, `SecurityHeadersMiddlewareTest` |
-| **A06** | Vulnerable and Outdated Components | **Observación planificada** | `npm audit` reportó **0 vulnerabilidades**. `composer audit` detectó **14 avisos en 6 paquetes** (`laravel/framework 13.38.0` y componentes `symfony/* 7.4.19–7.4.21`); el análisis de explotabilidad determinó riesgo residual bajo/no aplicable en la topología actual de Centinela y dejó planificada la actualización consolidada pre-release (ver §5). | Salida auditada de `composer audit` y `npm audit` (§5) |
-| **A07** | Identification and Authentication Failures | **Hardening aplicado** | Rate limiting HTTP (`429 Too Many Requests` + `Retry-After`) en `login` (5/min por cuenta+IP y 20/min por IP), `register` (5/min), `forgot-password`/`reset-password` (5/min), `confirm-password` (5/min), `password.update` (6/min) y verificación de correo (`6/min` + URL firmada `signed`). Regeneración e invalidación de sesión en login/logout/eliminación de cuenta. | `app/Providers/AppServiceProvider.php`, `routes/auth.php`, `app/Http/Requests/Auth/LoginRequest.php`, `OwaspHardeningTest` |
-| **A08** | Software and Data Integrity Failures | **Cumple** | Dependencias bloqueadas con `composer.lock` y `package-lock.json`; serialización de sesión configurada en `json` (elimina vectores de deserialización insegura de objetos PHP); fuentes tipográficas (`@fontsource/plus-jakarta-sans`) e íconos SVG servidos localmente sin scripts CDN de terceros; validación de integridad de payloads JSON de Open-Meteo antes de persistir en `weather_records`. | `config/session.php`, `package-lock.json`, `composer.lock`, `app/Services/Weather/OpenMeteoService.php` |
-| **A09** | Security Logging and Monitoring Failures | **Cumple** | Bitácora clínica inmutable `triage_audit_logs` sin `updated_at` para toda reclasificación (*Clinical Override*) y recálculo por edición de signos vitales; eventos de bloqueo `Lockout` en intentos fallidos repetidos; logs centralizados en `storage/logs/laravel.log` sin exposición de contraseñas ni PII en trazas de errores de integración climática. | `app/Models/TriageAuditLog.php`, `app/Http/Requests/Auth/LoginRequest.php`, `config/logging.php` |
-| **A10** | Server-Side Request Forgery (SSRF) | **Cumple** | El único cliente HTTP saliente en el núcleo actual (`OpenMeteoService`) consume exclusivamente la URL configurada por servidor (`config('services.open_meteo.base_url')`) con timeout acotado (`10 s`) y coordenadas fijas de servidor, sin aceptar URLs, hosts ni rutas controladas por el usuario. | `app/Services/Weather/OpenMeteoService.php`, `config/services.php` |
+| **A01** | Broken Access Control | **Cumple** | Matriz RBAC de **5 roles** (`UserRole` Enum: `admission`, `triage_nurse`, `doctor`, `director`, `admin`) mediante Gates en `AppServiceProvider`; middleware `auth`, `verified`, `ensure-2fa`, `ensure-password-changed`, `ensure-user-active`, `can:*`; re-autorización explícita `$this->authorize(...)` en componentes Livewire; cierre definitivo `/register` (`H-01` → `404`) y `/perfil` (`H-04` → `404`); pantalla pública `/sala-de-espera` aislada con **0 PII**; `#[Fillable]` en todos los modelos y CSRF activo. | `AppServiceProvider.php`, `routes/web.php`, `UserManagement.php`, `RoleAccessTest`, `OwaspHardeningTest`, `PersonalDataProtectionTest` |
+| **A02** | Cryptographic Failures | **Cumple** | Contraseñas hasheadas con Bcrypt (`BCRYPT_ROUNDS=12`, cast `password => hashed`); secretos y códigos 2FA TOTP cifrados (`casts => encrypted`) y ocultos (`#[Hidden]`); cifrado de aplicación `AES-256-CBC`; TLS automático en producción vía Caddy 2 (Let's Encrypt / `tls internal` en LAN) + HSTS; cookies `HttpOnly=true`, `SameSite=lax`, `SESSION_SECURE_COOKIE=true`, `SESSION_ENCRYPT=true` y serialización `json`; respaldos cifrados AES-256-CBC PBKDF2 (`600.000` iter.). | `config/{app,session,security}.php`, `deploy/proxy/Caddyfile`, `deploy/scripts/backup-db.sh`, `SecurityHeadersMiddlewareTest`, `OwaspHardeningTest` |
+| **A03** | Injection (SQLi / XSS) | **Cumple** | 100% de consultas Eloquent/Query Builder con *prepared statements* y parámetros enlazados (`?`) en todos los `whereRaw`, `orWhereRaw`, `orderByRaw` y `DB::selectOne` (incluyendo predicados espaciales PostGIS). Escape automático `{{ }}` en vistas Blade y escape HTML explícito en tooltips/popups Leaflet (`escapeHtml`); `{!! $paths !!}` (`icon.blade.php`) opera sobre un diccionario cerrado sin entrada de usuario. CSP activa contra XSS. | `Triage.php`, `Neighborhood.php`, `PatientDirectory.php`, `resources/js/{choropleth,health-centers}.js`, `OwaspHardeningTest` |
+| **A04** | Insecure Design | **Cumple** | Separación física Edge↔Hub por **Ley N° 25.326** (PII nunca abandona el CAPS; catálogo cerrado sin texto libre `H-06`); máquina de estados clínica con transiciones atómicas (`transitionTo`, `lockForUpdate` e índice único parcial `uq_triages_one_active_per_patient`); inmutabilidad médico-legal de `triage_audit_logs` reforzada por excepción `ImmutableModelException`, `restrictOnDelete` y trigger PostgreSQL `trg_triage_audit_logs_immutable` (`H-11`). | `00_contracts.md`, `Triage.php`, `TriageAuditLog.php`, migración `harden_triage_audit_logs_immutability`, `ActiveTriageUniquenessTest`, `TriageAuditLogImmutableTest` |
+| **A05** | Security Misconfiguration | **Cumple** | Middleware global `SecurityHeadersMiddleware` aplicado a todas las respuestas (incluyendo `403` y `404`), eliminación de `X-Powered-By`, aislamiento de orígenes Vite HMR exclusivamente a `APP_ENV=local` con `public/hot` presente, orígenes `wss://` de Reverb inyectados dinámicamente solo con `BROADCAST_CONNECTION=reverb`, usuario no-root (`1000:1000`), y validación de `.env` productivo en `deploy.sh` y `DemoSeeder` (`H-02`). | `config/security.php`, `SecurityHeadersMiddleware.php`, `RateLimitWebSocketTest`, `SecurityHeadersMiddlewareTest`, `DeployProductionReadinessTest` |
+| **A06** | Vulnerable and Outdated Components | **Cumple** | Actualización consolidada a `laravel/framework v13.45.0` y `symfony/* v8.2.0`: **`composer audit` reporta 0 avisos**. En desarrollo Node.js, `npm audit` informa `1` aviso `high` exclusivamente transitivo de herramienta CLI dev-only (`@laravel/multiplex` → `ink` → `ws`), sin presencia en el bundle productivo `public/build/`. | Salida verificada de `composer audit` (`0 avisos`) y `npm audit` (§5) |
+| **A07** | Identification and Authentication Failures | **Cumple** | **2FA TOTP RFC 6238 obligatorio en los 5 roles** (`TotpService` offline, protección anti-replay y códigos de recuperación de un solo uso), cambio forzado de contraseña inicial (`must_change_password`), rate limiting HTTP (`429` + desbloqueo reactivo en vivo) en `auth-login` (`5/min` cuenta+IP, `20/min` IP), `auth-two-factor` (`5/min`), `auth-password-reset` (`5/min`), `auth-password-confirm` (`5/min`) y `auth-password-update` (`6/min`); recuperación SMTP preservando 2FA obligatorio; sesión de guardia de 8 h (`480 min`) compensada por 2FA (`H-13`). | `AppServiceProvider.php`, `routes/auth.php`, `TotpService.php`, `TwoFactorAuthenticationTest`, `PasswordResetTest`, `PasswordUpdateTest`, `OwaspHardeningTest` |
+| **A08** | Software and Data Integrity Failures | **Cumple** | Dependencias bloqueadas con `composer.lock` y `package-lock.json`; serialización de sesión configurada en `json` (elimina vectores de deserialización insegura de objetos PHP); fuentes tipográficas (`@fontsource/plus-jakarta-sans`) e íconos SVG servidos localmente sin scripts CDN de terceros; validación de integridad de payloads JSON de Open-Meteo antes de persistir en `weather_records`. | `config/session.php`, `package-lock.json`, `composer.lock`, `OpenMeteoService.php` |
+| **A09** | Security Logging and Monitoring Failures | **Cumple** | Bitácora clínica inmutable `triage_audit_logs` (Eloquent + trigger PostgreSQL) para toda reclasificación (*Clinical Override*) y recálculo por edición de signos vitales; eventos de bloqueo `Lockout` en intentos fallidos repetidos; auditoría estática en CI verificando ausencia de PII en `laravel.log`; logs sanitizados. | `TriageAuditLog.php`, `LoginRequest.php`, `PersonalDataProtectionTest` |
+| **A10** | Server-Side Request Forgery (SSRF) | **Cumple** | Los clientes HTTP salientes del nodo (`OpenMeteoService` y `PredictiveRiskClient`) consumen exclusivamente URLs configuradas por servidor (`config/services.php` y `config/centinela.php`) con timeouts acotados, sin aceptar URLs, hosts ni rutas controladas por el usuario. | `OpenMeteoService.php`, `PredictiveRiskClient.php`, `config/services.php` |
 
 ---
 
@@ -58,6 +65,7 @@ Registrado globalmente mediante `$middleware->append(SecurityHeadersMiddleware::
 **Consideraciones de compatibilidad de CSP:**
 - Livewire 4 y Alpine.js 3 requieren `'unsafe-inline'` y `'unsafe-eval'` para evaluar expresiones reactivas `x-data`/`x-bind` y estilos dinámicos.
 - En entorno `local`, si existe el archivo `public/hot`, el middleware agrega exclusivamente el origen HTTP y WebSocket (`ws://`) del servidor Vite HMR; en `testing` y `production` dichos orígenes nunca se incluyen.
+- Cuando `BROADCAST_CONNECTION=reverb`, `SecurityHeadersMiddleware::resolveReverbOrigins()` añade únicamente el esquema y puerto configurado (`wss://` en producción sobre puerto `443` detrás de Caddy).
 
 ### 3.2. Rate Limiting Estricto de Autenticación
 
@@ -65,12 +73,12 @@ Definido en `App\Providers\AppServiceProvider::configureRateLimiters()` y aplica
 
 | Limitador | Ruta(s) Protegida(s) | Umbral por Defecto | Clave de Partición | Respuesta ante Exceso |
 | :--- | :--- | :--- | :--- | :--- |
-| `auth-login` | `POST /login` | `5/min` por cuenta+IP y `20/min` por IP | `login-account\|{email}\|{ip}` y `login-ip\|{ip}` | `429 Too Many Requests` + `Retry-After` |
-| `auth-register` | `POST /register` | `5/min` por IP | `register-ip\|{ip}` | `429 Too Many Requests` |
-| `auth-password-reset` | `POST /forgot-password`, `POST /reset-password` | `5/min` por cuenta+IP y `15/min` por IP | `password-reset-account\|{email}\|{ip}` y `password-reset-ip\|{ip}` | `429 Too Many Requests` |
-| `auth-password-confirm` | `POST /confirm-password` | `5/min` por usuario+IP | `password-confirm\|{user_id}\|{ip}` | `429 Too Many Requests` |
-| `auth-password-update` | `PUT /password` | `6/min` por usuario+IP | `password-update\|{user_id}\|{ip}` | `429 Too Many Requests` |
-| `throttle:6,1` *(previo)* | `GET /verify-email/{id}/{hash}`, `POST /email/verification-notification` | `6/min` | Por usuario/IP | `429 Too Many Requests` |
+| `auth-login` | `POST /ingresar` | `5/min` por cuenta+IP y `20/min` por IP | `login-account\|{email}\|{ip}` y `login-ip\|{ip}` | `429 Too Many Requests` + desbloqueo en vivo Reverb |
+| `auth-two-factor` | `POST /autenticacion/configurar`, `POST /autenticacion/verificar` | `5/min` por sesión pendiente+IP | `two-factor\|{subject}\|{ip}` | `429 Too Many Requests` |
+| `auth-password-reset` | `POST /recuperar-contrasena`, `POST /restablecer-contrasena` | `5/min` por cuenta+IP y `15/min` por IP | `password-reset-account\|{email}\|{ip}` y `password-reset-ip\|{ip}` | `429 Too Many Requests` |
+| `auth-password-confirm` | `POST /confirmar-contrasena` | `5/min` por usuario+IP | `password-confirm\|{user_id}\|{ip}` | `429 Too Many Requests` |
+| `auth-password-update` | `PUT /cambiar-contrasena` | `6/min` por usuario+IP | `password-update\|{user_id}\|{ip}` | `429 Too Many Requests` |
+| `throttle:6,1` | `GET /verificar-correo/{id}/{hash}`, `POST /correo/notificacion-verificacion` | `6/min` | Por usuario/IP | `429 Too Many Requests` |
 
 La partición dual en `auth-login` evita que un único usuario que falla 5 veces bloquee a otros profesionales conectados detrás de la misma NAT del CAPS, al tiempo que contiene ataques de *password spraying* multi-cuenta con el tope de 20 solicitudes/min por IP.
 
@@ -88,56 +96,49 @@ Se auditaron todos los llamados a SQL crudo en `app/` y `database/`:
 ### 4.2. Renderizado de Plantillas (XSS)
 - Se inspeccionó el directorio completo `resources/views/` buscando directivas sin escape (`{!! !!}`, `x-html`, `innerHTML`, `eval(`).
 - El único uso de `{!! !!}` corresponde a `resources/views/components/icon.blade.php` (`{!! $paths !!}`), cuyo valor proviene exclusivamente de un mapa asociativo estático interno de trazados SVG (Heroicons/Lucide) con fallback seguro a `'home'`.
-- Todos los campos clínicos y demográficos editables por el usuario (`first_name`, `last_name`, `address`, `symptoms`, `neighborhood->name`) se renderizan mediante `{{ }}` con escape HTML automático, verificado en pruebas sobre `/pacientes`, `/consultas` y `/triage`.
+- Todos los campos clínicos y demográficos editables por el usuario (`first_name`, `last_name`, `address`, `symptoms`, `neighborhood->name`) se renderizan mediante `{{ }}` con escape HTML automático, y los módulos Leaflet (`choropleth.js` y `health-centers.js`) sanitizan todas las cadenas con `escapeHtml()`.
 
 ### 4.3. Protección contra Mass Assignment y Control de Acceso
-- Los 8 modelos Eloquent (`User`, `Patient`, `Triage`, `Consultation`, `TriageAuditLog`, `Neighborhood`, `WeatherRecord`, `EpidemiologySetting`) declaran explícitamente `#[Fillable([...])]` sin ningún uso de `$guarded = []`.
-- `RegisteredUserController::store()` asigna únicamente `name`, `email` y `password` (el rol queda fijado al default de base de datos `admission`).
-- `ProfileUpdateRequest` valida únicamente `name` y `email`; `ProfileController::update()` utiliza `$request->validated()`, impidiendo la modificación de `role`.
-- Todos los componentes Livewire (`MedicalQueue`, `CreatePatient`, `PatientDirectory`, `EpidemiologySettings`, `PrintTicket`, `EvaluatePatient`, `ClinicalOverrideModal`) verifican autorización en `mount()` y en cada acción expuesta.
+- Todos los modelos Eloquent (`User`, `Patient`, `Triage`, `Consultation`, `TriageAuditLog`, `Neighborhood`, `HealthCenter`, `WeatherRecord`, `EpidemiologySetting`, `OutboxTelemetryEvent`) declaran explícitamente atributos asignables (`$fillable` / `#[Fillable([...])]`) sin uso de `$guarded = []`.
+- Se eliminaron por completo `RegisteredUserController` (`/register` → `404`, `H-01`) y `ProfileController` / `ProfileUpdateRequest` (`/perfil` → `404`, `H-04`), eliminando los vectores de auto-registro y auto-eliminación.
+- La gestión de personal reside exclusivamente en `App\Livewire\Admin\UserManagement` (`/personal`, protegida por `can:manage-users` para `UserRole::ADMIN`).
+- La vista pública `/sala-de-espera` (`WaitingRoomDisplay`) opera sin acceso a `patients` ni PII (únicamente ticket `TR-XXXXX`, nivel MTS, estado y espera).
+- Todos los componentes Livewire autenticado (`MedicalQueue`, `CreatePatient`, `PatientDirectory`, `EpidemiologySettings`, `UserManagement`, `PrintTicket`, `EvaluatePatient`, `ClinicalOverrideModal`) verifican autorización en `mount()` y en cada acción expuesta.
 
 ---
 
 ## 5. Auditoría de Dependencias (OWASP A06)
 
 ### 5.1. Dependencias Frontend (`npm audit`)
-- **Resultado:** `found 0 vulnerabilities` (Node.js `26.13.0`, Vite `8`, Tailwind CSS `3.1`, Alpine.js `3.4.2`, Leaflet `1.9.4`, `leaflet.heat 1.0.1`).
+- **Bundle de producción (`public/build/`):** `0` vulnerabilidades en las dependencias empaquetadas (`Vite 8.0.0`, `Tailwind CSS 3.1.0`, `Alpine.js 3.4.2`, `Leaflet 1.9.4`, `leaflet.heat 1.0.1`, `laravel-echo 2.6.3`, `pusher-js 8.6.0`).
+- **Dependencias de desarrollo CLI:** `npm audit` reporta `1` aviso `high` transitivo (`@laravel/multiplex` → `ink` → `ws`), sin alcance ni inclusión en los artefactos servidos por Nginx/Caddy.
 
-### 5.2. Dependencias Backend (`composer audit`)
-Se detectaron **14 avisos en 6 paquetes** instalados en el `composer.lock` actual:
+### 5.2. Dependencias Backend (`composer audit`) — **Remediado (`0` avisos)**
+Las **14 advertencias previas** (`laravel/framework 13.38.0` y `symfony/* 7.4.x`) quedaron **100 % resueltas** tras la actualización de `composer.lock`:
 
-| Paquete | Versión Actual | CVEs Reportados | Severidad / Explotabilidad en Centinela | Acción Planificada |
-| :--- | :--- | :--- | :--- | :--- |
-| `laravel/framework` | `13.38.0` | `CVE-2026-128083` (Concurrency Process output injection) | **Baja / No aplicable:** Centinela no invoca `Concurrency::run()` ni procesos concurrentes con entrada externa. | Actualizar a `>=13.40.0` en ventana pre-release. |
-| `symfony/http-foundation` | `7.4.21` | `CVE-2026-121619`, `CVE-2026-133748`, `CVE-2026-135802`, `CVE-2026-135801`, `CVE-2026-118514` | **Baja / Mitigada:** No se configura `TrustProxies` con `private_ranges`, no se usa Symfony Firewall y el nodo opera tras Nginx/LAN aislada con `APP_URL` fijo. | Actualizar a `>=7.4.23`. |
-| `symfony/http-kernel` | `7.4.21` | `CVE-2026-133743`, `CVE-2026-123339` | **No aplicable:** Afectan a *Inline Fragments* de Symfony/Twig; Laravel no expone manejadores de fragmentos Symfony. | Actualizar a `>=7.4.24`. |
-| `symfony/mailer` | `7.4.19` | `CVE-2026-133751`, `CVE-2026-133755` | **No aplicable en modo offline:** El nodo CAPS opera con `MAIL_MAILER=log` sin servidor SMTP externo. | Actualizar a `>=7.4.24`. |
-| `symfony/mime` | `7.4.19` | `CVE-2026-45070` (Media) | **No aplicable en modo offline:** No se construyen adjuntos MIME con nombres de parámetros controlados por el usuario. | Actualizar a `>=7.4.22`. |
-| `symfony/routing` | `7.4.21` | `CVE-2026-133746`, `CVE-2026-133754`, `CVE-2026-118516` | **Baja / No aplicable:** Las rutas de Centinela no emplean placeholders dinámicos de host (`Route::domain()`). | Actualizar a `>=7.4.24`. |
-
-**Comando de remediación para ventana de mantenimiento pre-release (en rama dedicada de actualización de dependencias):**
-```bash
-docker compose exec app composer update laravel/framework symfony/http-foundation symfony/http-kernel symfony/mailer symfony/mime symfony/routing --with-all-dependencies
-docker compose exec app composer audit
-docker compose exec app php artisan test
-```
+| Paquete | Versión Inicial (`v1.0`) | Versión Remediada (`v1.1.0`) | Estado Actual (`composer audit`) |
+| :--- | :---: | :---: | :--- |
+| `laravel/framework` | `13.38.0` | **`13.45.0`** | Sin avisos (`No security vulnerability advisories found`) |
+| `symfony/*` (`http-foundation`, `http-kernel`, `mailer`, `mime`, `routing`) | `7.4.19`–`7.4.21` | **`8.2.0`** | Sin avisos |
+| `laravel/reverb` | — *(incorporado en PR #37)* | **`1.14.0`** | Sin avisos |
 
 ---
 
-## 6. Checklist de Configuración Segura para Despliegue en CAPS (Producción)
+## 6. Checklist de Configuración Segura para Despliegue en CAPS / VPS (Verificado)
 
-Antes de desplegar el nodo Edge en un servidor de producción del CAPS:
-- [ ] Configurar `APP_ENV=production` y `APP_DEBUG=false` (evita exposición de *stack traces* y cierra excepciones de desarrollo en CSP).
-- [ ] Generar una clave única por nodo CAPS (`php artisan key:generate`) y rotar `CENTINELA_CAPS_API_KEY`.
-- [ ] Habilitar terminación TLS/HTTPS en el proxy reverso interno del CAPS y configurar `SESSION_SECURE_COOKIE=true`, `SESSION_ENCRYPT=true`, `SESSION_SAME_SITE=lax` y `SECURITY_HSTS_FORCE=true`.
-- [ ] Mantener `BCRYPT_ROUNDS=12` (o superior según capacidad CPU del servidor del CAPS) y credenciales exclusivas para `centinela` en PostgreSQL sin privilegios de superusuario.
-- [ ] Ejecutar `composer audit` y `npm audit` en el pipeline de integración continua antes del corte de release.
+- [x] `APP_ENV=production` y `APP_DEBUG=false` en `deploy/caps/.env.prod.example` y VPS DonWeb.
+- [x] `APP_KEY`, `CENTINELA_CAPS_API_KEY` y `CENTINELA_DEMO_PASSWORD` propios bloqueados por `deploy.sh` y `DemoSeeder` (`H-02`).
+- [x] Terminación TLS/HTTPS en Caddy 2 (`tls internal` en LAN o Let's Encrypt en VPS), `SESSION_SECURE_COOKIE=true`, `SESSION_ENCRYPT=true`, `SESSION_SAME_SITE=lax` y HSTS activo (`H-03`).
+- [x] `BCRYPT_ROUNDS=12`, **2FA TOTP obligatorio en los 5 roles**, recuperación por SMTP `smtps:465` manteniendo 2FA, y backups AES-256-CBC PBKDF2 (`H-05`).
+- [x] `composer audit` = `0 avisos` y suite de seguridad/autenticación en CI.
 
 ---
 
 ## 7. Evidencia de Verificación Automatizada
 
-Suite PHPUnit 12 ejecutada en `centinela_app` (`docker compose exec app php artisan test tests/Feature/Security tests/Feature/Auth`):
-- `Tests\Feature\Security\SecurityHeadersMiddlewareTest`: 8 tests (186 aserciones) verificando CSP, HSTS condicional, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Permitted-Cross-Domain-Policies`, eliminación de `X-Powered-By` y respuestas `403`/`404`.
-- `Tests\Feature\Security\OwaspHardeningTest`: 8 tests verificando `429 Too Many Requests` en login (cuenta+IP y anti *password spraying*), registro, recuperación, confirmación y actualización de contraseña; inmunidad a payloads SQLi; escape HTML ante XSS almacenado; bloqueo de escalada de rol por *mass assignment*; y configuración segura de cookies/sesión.
-- `Tests\Feature\Auth\*`: 39 tests de autenticación, redirección y matriz RBAC en verde.
+Suite PHPUnit 12 ejecutada el **08/12/2026** sobre `centinela_app` (`docker compose exec -T app php artisan test tests/Feature/Security tests/Feature/Auth tests/Feature/AuthRoleAccessTest.php`):
+- **`86` tests pasados (`673` aserciones · `0` fallos)** distribuidos en:
+  - `Tests\Feature\Security\SecurityHeadersMiddlewareTest` (`8` tests): CSP (incluyendo aislamiento `public/hot`), HSTS condicional, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP, eliminación de `X-Powered-By` y respuestas `403`/`404`.
+  - `Tests\Feature\Security\RateLimitWebSocketTest` (`3` tests): notificación opaca en vivo de desbloqueo `429` vía Reverb y activación condicional de orígenes `wss://` en CSP.
+  - `Tests\Feature\Security\OwaspHardeningTest` (`8` tests): `429` dual en login (`cuenta+IP` e `IP`), recuperación/confirmación/cambio de clave, SQLi, XSS almacenado, cierre de escalada sin `/perfil` y cookies/sesión seguras.
+  - `Tests\Feature\Auth\*` + `AuthRoleAccessTest` (`67` tests): matriz completa de **5 roles** (`admission`, `triage_nurse`, `doctor`, `director`, `admin`), **2FA TOTP obligatorio**, cambio forzado de clave, bloqueo de cuentas desactivadas (`deactivated_at`), recuperación de contraseña en los 5 roles y localización 100 % en español con redirecciones `301`.

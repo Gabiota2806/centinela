@@ -1,20 +1,21 @@
 # 📦 Especificación Modular: Módulo de Triage Clínico (Sistema Manchester - MTS)
 
 - **Módulo:** `triage`
-- **Estado:** `En Implementación`
-- **Última Actualización:** 2026-11-24
+- **Estado:** `Implementado (v1.1.0)`
+- **Última Actualización:** 2026-12-08
 - **Subtareas asociadas:**
   - [x] `CEN-35` (Programación de la lógica del árbol de decisión clínico Manchester - MTS)
-  - [x] `CEN-37` (Emisión y visualización de ticket digital con color de prioridad asignado)
+  - [x] `CEN-37` (Emisión y visualización de ticket digital con color de prioridad asignado — actualizado en `H-10` con iniciales y `***DNI`)
   - [x] `CEN-38` (Pruebas de integración de clasificación clínica automatizada)
   - [x] `CEN-39` (Componentes UX y modal de Clinical Override rápido con justificación diferida)
-  - [x] `CEN-40` (Desarrollo de la tabla inmutable triage_audit_logs y lógica de reclasificación)
+  - [x] `CEN-40` (Desarrollo de la tabla inmutable triage_audit_logs + endurecimiento `H-11` `restrictOnDelete` y trigger PostgreSQL)
   - [x] `CEN-41` (Testing de casos de discrepancia y reordenamiento de cola por override clínico)
-  - [ ] `CEN-73` / `T4.B1` (Permiso de PrintTicket desde admisión manteniendo Override bajo `access-triage`)
+  - [x] `CEN-73` / `T4.B1` (Permiso de PrintTicket desde admisión manteniendo Override bajo `access-triage`)
   - [x] `CEN-75` / `T4.B3` (Cálculo y visualización de posición estimada `#N` en cola y ticket 80 mm)
   - [x] `CEN-76` / `T4.B4` (Evolución de `/triage`: búsqueda por DNI, pestaña "En espera" con edición auditada y pestaña "Historial")
   - [x] `CEN-77` / `T4.B5` (Remediación UI de unidades `pr-*`/`pointer-events-none`, `wire:target="save"` y tokens de error)
   - [x] `CEN-78` / `T4.B6` (Suite de pruebas Feature/Livewire para flujo unificado y gestión en `/triage`)
+  - [x] `PR #36` / `PR #39` / `PR #40` (unicidad atómica `uq_triages_one_active_per_patient`, WebSockets Reverb + `/sala-de-espera` sin PII, ticket anonimizado `H-10` e inmutabilidad SQL `H-11`)
 
 ---
 

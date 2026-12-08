@@ -21,7 +21,17 @@ Extensión Áulica Formosa Capital (IPP)
 | **Director/Tutor** | Mg. Federico Horacio Britez |
 | **Carrera** | Tecnicatura Universitaria en Programación |
 | **Asignatura** | Trabajo Integrador Final (TIF) |
-| **Lugar y año** | Formosa, 2026 |
+| **Versión del informe** | `v1.1.0` — Versión final corregida post-devolución docente y despliegue productivo |
+| **Lugar y año** | Formosa, diciembre de 2026 |
+
+### Control de versiones
+
+| Versión | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Subsanación integral de devolución docente (citas APA, 27 fuentes, DER/SQL, trazabilidad, matriz de confusión ML, indicadores por objetivo y usabilidad) + estado final (5 roles `/personal`, 2FA TOTP obligatorio, WebSockets Reverb y `/sala-de-espera`, 17 CAPS, cierre técnico `H-01`–`H-13`, `0` avisos `composer audit`, `759` pruebas y despliegue productivo en `centinelafsa.site`) |
+| **`v1.0.0`** | 2026-11-30 | Equipo Centinela | Entrega inicial de cierre Sprints 1–8 (`646` pruebas base, 4 roles, corte Code Freeze) |
+
+> **Aviso Institucional y Alcance Clínico (Observación Académica Obligatoria):** **Centinela** es un desarrollo funcional de carácter **estrictamente académico** (Trabajo Integrador Final de TUP — UTN FRRe) y **no está habilitado para operar como sistema clínico productivo** con datos reales sin completar previamente las obligaciones organizativas pendientes documentadas en la auditoría de Ley N.º 25.326 (`H-08` y `H-09`: inscripción ante AAIP, política formal de 10 años y circuito ARCO) y su validación en entorno sanitario real. Asimismo, el algoritmo del **Sistema Manchester de Triage (MTS)** integrado constituye exclusivamente una **herramienta de soporte a la priorización** y **en ningún caso sustituye el criterio ni la decisión del profesional sanitario**, quien conserva siempre la facultad de reclasificación mediante *Clinical Override* auditado.
 
 ---
 
@@ -43,13 +53,13 @@ Extensión Áulica Formosa Capital (IPP)
 
 ## 1. Resumen y Palabras Clave
 
-En los Centros de Atención Primaria de la Salud (CAPS) de Formosa Capital conviven dos problemas: los pacientes se atienden por orden de llegada y no por gravedad clínica, y los brotes de enfermedades estacionales como el dengue se detectan cuando ya saturaron las guardias. Este trabajo presenta **Centinela**, una plataforma web distribuida con arquitectura *Edge-to-Hub* que aborda ambos problemas.
+En los Centros de Atención Primaria de la Salud (CAPS) de Formosa Capital conviven dos problemas: los pacientes se atienden por orden de llegada y no por gravedad clínica, y los brotes de dengue se detectan cuando ya saturaron las guardias. Este trabajo presenta **Centinela**, una plataforma web distribuida con arquitectura *Edge-to-Hub* que aborda ambos problemas.
 
-El **nodo local** (Laravel 13, Livewire 4 y PostgreSQL 18 con PostGIS) se instala en cada CAPS y funciona sin internet. Allí se registran los pacientes, se los clasifica automáticamente con el Sistema Manchester de Triage (MTS) de cinco niveles, se ordena la cola médica en tiempo real y se cierra cada consulta con un diagnóstico presuntivo estandarizado. Toda reclasificación manual (*Clinical Override*) queda en una bitácora de auditoría inmutable.
+El **nodo local** (Laravel 13, Livewire 4, Laravel Reverb y PostgreSQL 18 con PostGIS) corre en cada CAPS sin depender de internet. Integra autenticación de cinco roles con doble factor TOTP obligatorio, gestión interna de personal, admisión con prevención atómica de duplicados, clasificación automática bajo el Sistema Manchester de Triage (MTS), pantalla pública de sala de espera sin datos personales, cola médica en tiempo real y consultorio estandarizado. Toda reclasificación manual (*Clinical Override*) queda en una bitácora inmutable protegida por trigger PostgreSQL.
 
-Al cerrarse una consulta, un evento disociado (sin DNI, nombre ni domicilio) viaja mediante el patrón *Outbox* hacia un **Hub analítico** en FastAPI. Allí, un modelo *Random Forest* (Scikit-Learn) que combina casos febriles con lluvias y temperaturas de Open-Meteo estima el riesgo de brote en los 113 barrios oficiales de la ciudad. El riesgo se devuelve al CAPS y se muestra en alertas, un ranking y un mapa coroplético en Leaflet.js.
+Al cerrarse una consulta, un evento disociado (lista blanca y catálogo cerrado de síntomas, sin DNI, nombre ni domicilio) viaja por el patrón *Outbox* hacia un **Hub analítico** en FastAPI. Allí, un modelo *Random Forest* (Scikit-Learn) combina casos febriles con clima de Open-Meteo para estimar el riesgo en los 113 barrios oficiales y visualizar alertas junto a los 17 CAPS reales en Leaflet.js.
 
-El desarrollo siguió una metodología ágil de ocho sprints con especificaciones por contrato, relevamiento de campo en un CAPS local y desarrollo guiado por pruebas. El resultado es un sistema funcional respaldado por 646 pruebas automatizadas (PHPUnit, pytest y Node), un modelo predictivo con un *recall* del 89,7 % en riesgo alto sobre datos sintéticos y auditorías de Ley N° 25.326, OWASP y *Green Software*.
+El proyecto cerró 8 sprints (266 puntos de historia), desplegó una réplica HTTPS productiva en VPS y está respaldado por 759 pruebas automatizadas en verde (PHPUnit, pytest y Node), un *recall* del 89,7 % en riesgo alto sobre datos sintéticos y auditorías técnicas completas de Ley N.º 25.326, OWASP y *Green Software*.
 
 **Palabras clave:** triage Manchester, vigilancia epidemiológica, dengue, arquitectura Edge-to-Hub, aprendizaje automático, protección de datos personales.
 
@@ -101,35 +111,35 @@ El triage estructurado es la práctica estándar para priorizar la atención de 
 ### 4.1. Objetivo general
 Desarrollar e implementar una plataforma web integral de gestión de triage asistido y alerta epidemiológica temprana para CAPS que optimice el flujo y la priorización de la atención médica mediante el Sistema Manchester y permita la detección precoz de brotes de enfermedades estacionales, correlacionando las consultas barriales con variables meteorológicas en la ciudad de Formosa.
 
-### 4.2. Objetivos específicos
-1. Diseñar e implementar un módulo de ingreso clínico asistido basado en el protocolo Manchester de 5 niveles que automatice la clasificación de riesgo en la sala de espera.
-2. Construir un tablero médico reactivo para visualizar y llamar a los pacientes en tiempo real según su prioridad clínica.
-3. Modelar una base de datos relacional y geoespacial en PostgreSQL/PostGIS que garantice integridad referencial y eficiencia en las consultas por barrio.
-4. Desarrollar un motor analítico en Python con Scikit-Learn que consuma Open-Meteo y detecte anomalías en las consultas por síndrome febril y afecciones respiratorias.
-5. Implementar mapas interactivos en Leaflet.js que representen mediante coropletas y mapas de calor las zonas de riesgo de Formosa Capital.
-6. Aplicar principios de privacidad por diseño (Ley N° 25.326) y prácticas de *Green Software*.
+### 4.2. Objetivos específicos e indicadores verificables
+1. Diseñar e implementar un módulo de ingreso clínico asistido basado en el protocolo Manchester de 5 niveles que automatice la clasificación de riesgo en la sala de espera. *(Indicador: clasificación determinística 0–240 min, recálculo en vivo, 100 % de reglas críticas cubiertas y prevención atómica de doble triage activo en `ManchesterTriageCalculationTest` y `ActiveTriageUniquenessTest`).*
+2. Construir un tablero médico reactivo para visualizar y llamar a los pacientes en tiempo real según su prioridad clínica. *(Indicador: ordenamiento MTS > FIFO con actualización instantánea vía WebSockets Reverb en `/consultas` y `/sala-de-espera` sin PII, SQL de cola en `0,248 ms` sobre 5.030 episodios y auditoría inmutable por Eloquent + trigger PostgreSQL).*
+3. Modelar una base de datos relacional y geoespacial en PostgreSQL/PostGIS que garantice integridad referencial y eficiencia en las consultas por barrio. *(Indicador: 18 tablas y 41 índices —incluidos GIST sobre 113 barrios y 17 CAPS—, integridad referencial `CASCADE`/`RESTRICT`/`SET NULL` y `ST_Contains` en `1,327 ms`, `-94,5 %` CPU vs recorrido secuencial).*
+4. Desarrollar un motor analítico en Python con Scikit-Learn que consuma Open-Meteo y detecte anomalías en las consultas por síndrome febril y afecciones respiratorias. *(Indicador: ingesta diaria con caché de 7 días, 18 variables rezagadas 7–14 días sin *data leakage*, inferencia `< 200 ms` y *recall* `89,72 %` en riesgo alto con `0` brotes en riesgo bajo).*
+5. Implementar mapas interactivos en Leaflet.js que representen mediante coropletas y mapas de calor las zonas de riesgo de Formosa Capital. *(Indicador: GeoJSON PostGIS de 113 barrios y 17 CAPS reales, caché `localStorage` offline, capa heatmap febril y 60 fps sin fugas validados en 32 pruebas JS).*
+6. Aplicar principios de privacidad por diseño (Ley N° 25.326) y prácticas de *Green Software*. *(Indicador: 18 controles de privacidad verificados, cierre técnico completo `H-01`–`H-13` con 2FA TOTP obligatorio y telemetría de catálogo cerrado, `0` avisos `composer audit`, `158,5 MiB` en desarrollo / `~487 MiB` para 9 contenedores en producción y `SCI ≈ 1,04 gCO₂eq/episodio`).*
 
 ### 4.3. Alcance
 
 **Incluye:**
-- Autenticación con 4 roles: admisión, enfermería de triage, médico de guardia y dirección del CAPS.
-- Admisión con padrón local, selector de barrios georreferenciado y prevención de ingresos duplicados.
-- Clasificación MTS por signos vitales y discriminadores, ticket imprimible y posición estimada en la cola.
-- Re-evaluación y *Clinical Override* con justificación inmediata o diferida, auditados de forma inmutable.
+- Autenticación con **5 roles**: admisión, enfermería de triage, médico de guardia, dirección del CAPS y **administrador del sistema** (`/personal` con alta, edición de rol, restablecimiento y baja lógica), **2FA TOTP RFC 6238 obligatorio en los 5 roles** con QR offline, cambio forzado de contraseña inicial, recuperación SMTP y cierre definitivo de registro público (`/register` → `404`) y autoeliminación (`/perfil` → `404`).
+- Admisión con padrón local, aviso informativo art. 6 Ley N.º 25.326, selector de barrios georreferenciado y prevención atómica de ingresos duplicados.
+- Clasificación MTS por signos vitales y discriminadores, ticket anonimizado imprimible (iniciales + `***DNI`) y posición estimada en la cola.
+- Pantalla pública **`/sala-de-espera`** para monitor sin inicio de sesión ni PII y aviso sonoro offline (Web Audio API), sincronizada junto a `/triage`, `/consultas` y `/inicio` mediante WebSockets **Laravel Reverb**.
+- Re-evaluación y *Clinical Override* con justificación inmediata o diferida, auditados de forma inmutable en Eloquent y mediante trigger PostgreSQL.
 - Cola médica en tiempo real con estados (en espera, llamado, en consulta, completado, cancelado) y consultorio con cierre por diagnóstico presuntivo.
 - Ingesta diaria de Open-Meteo con contingencia local de 7 días y parámetros epidemiológicos configurables.
-- Telemetría disociada mediante *Outbox* con reintentos exponenciales hacia un Hub FastAPI aislado.
+- Telemetría disociada (catálogo cerrado sin texto libre, fecha diaria y temperatura a `0,5 °C`) mediante *Outbox* con depuración automática hacia un Hub FastAPI aislado.
 - Modelo *Random Forest* de 3 clases servido por API y sincronización del riesgo hacia el nodo local.
-- Panel de alertas, ranking, detalle de barrio y mapa coroplético y de calor.
-- Endurecimiento OWASP, auditoría de la Ley N° 25.326, informe de *Green Software*, manual de usuario y despliegue con Docker.
+- Panel de alertas, ranking, detalle de barrio y mapa coroplético y de calor con los **113 barrios** y **17 CAPS reales**.
+- Endurecimiento OWASP (`0` avisos `composer audit`), auditoría completa de la Ley N° 25.326, informe de *Green Software*, manual operativo, portal `Centinela Docs` y despliegue productivo HTTPS en VPS con Caddy, Cloudflare y backups cifrados AES-256.
 
 **Queda fuera:**
 - Historia clínica electrónica completa e interoperabilidad con sistemas provinciales o nacionales (por ejemplo, SISA).
 - Turnos programados.
-- Gestión de usuarios desde la interfaz: las cuentas se crean por *seeders* y la pantalla queda planificada.
-- Reportes estadísticos exportables (RF10).
+- Reportes estadísticos exportables en PDF/CSV (RF10).
 - Un tablero ministerial multi-CAPS independiente del nodo local.
-- La validación del modelo con datos epidemiológicos reales.
+- La validación del modelo con datos epidemiológicos reales y los trámites organizativos propios de la autoridad sanitaria (`H-08` y `H-09`: inscripción AAIP, política formal de 10 años y circuito ARCO).
 
 ### 4.4. Relación con el problema
 Los objetivos 1 y 2 atacan directamente la desorganización de la sala de espera. Los objetivos 4 y 5 atacan la detección tardía de brotes. El objetivo 3 sostiene ambos con una base de datos eficiente y geoespacial, y el objetivo 6 hace viable el proyecto dentro del marco legal y de recursos de un efector público.
@@ -139,22 +149,22 @@ Los objetivos 1 y 2 atacan directamente la desorganización de la sala de espera
 ## 5. Marco Teórico / Estado del Arte
 
 ### 5.1. Sistema Manchester de Triage
-El Sistema Manchester de Triage (MTS) es un método estandarizado de priorización clínica que asigna a cada paciente uno de cinco niveles de urgencia con un tiempo máximo de espera: rojo (inmediato), naranja (10 minutos), amarillo (60), verde (120) y azul (240). La decisión se apoya en **discriminadores**, que son hallazgos clínicos como vía aérea comprometida, dolor severo o signos de shock, y en los signos vitales (Mackway-Jones et al., 2014). Su carácter algorítmico lo vuelve apto para implementarse como un **Sistema de Soporte a la Decisión Clínica (CDSS)**. Sin embargo, el criterio del profesional debe prevalecer, por lo que los sistemas de triage incorporan la posibilidad de reclasificar con justificación, conocida como *Clinical Override*.
+El Sistema Manchester de Triage (MTS) es un método estandarizado de priorización clínica que asigna a cada paciente uno de cinco niveles de urgencia con un tiempo máximo de espera: rojo (inmediato), naranja (10 minutos), amarillo (60), verde (120) y azul (240). La decisión se apoya en **discriminadores**, que son hallazgos clínicos como vía aérea comprometida, dolor severo o signos de shock, y en los signos vitales (Mackway-Jones et al., 2014). Su carácter algorítmico lo vuelve apto para implementarse como un **Sistema de Soporte a la Decisión Clínica (CDSS)**; no obstante, la literatura en informática médica advierte que las reglas automáticas deben orientar al profesional sin reemplazar su juicio clínico ante hallazgos contextuales no capturados por los signos vitales, por lo que los sistemas de triage incorporan el mecanismo auditable de *Clinical Override* (Shortliffe & Sepúlveda, 2018; Ley N° 26.529, 2009).
 
 ### 5.2. Dengue, clima y vigilancia epidemiológica
-El dengue es una arbovirosis transmitida principalmente por *Aedes aegypti*. Las lluvias generan criaderos y las temperaturas elevadas aceleran el ciclo del vector y del virus, lo que produce un **desfase temporal** entre las precipitaciones y el aumento de casos (WHO, 2009). En el proyecto, ese desfase se modeló como una ventana configurable de 7 a 14 días alimentada con registros meteorológicos diarios obtenidos mediante la API abierta de Open-Meteo (Open-Meteo, 2024). La vigilancia sindrómica, que cuenta casos de síndrome febril inespecífico, sospecha de dengue e infección respiratoria aguda antes de la confirmación de laboratorio, permite anticipar la intervención.
+El dengue es una arbovirosis transmitida principalmente por *Aedes aegypti*. Las lluvias generan criaderos y las temperaturas elevadas (óptimas entre 25 °C y 32 °C) junto con la humedad relativa aceleran el ciclo biológico del vector y del virus, produciendo un **desfase temporal** entre las precipitaciones y el incremento de casos clínicos (World Health Organization [WHO], 2009; Colón-González et al., 2013). En el proyecto, ese desfase se modeló como una ventana configurable de 7 a 14 días alimentada con registros meteorológicos diarios obtenidos mediante la API abierta de Open-Meteo (Open-Meteo, 2024). La vigilancia sindrómica, que cuenta casos de síndrome febril inespecífico, sospecha de dengue e infección respiratoria aguda antes de la confirmación de laboratorio, permite anticipar la intervención.
 
 ### 5.3. Computación en el borde y patrón Outbox
-La **computación en el borde** (*edge computing*) procesa los datos cerca de donde se generan, lo que reduce la latencia y la dependencia de la red (Shi et al., 2016). En Centinela, cada CAPS es un nodo de borde autónomo y el análisis agregado ocurre en un Hub central. Para comunicar ambos sin perder eventos ante cortes de red se usa el **patrón Outbox transaccional**: el evento se guarda en una tabla local dentro de la misma transacción que lo origina y un proceso aparte lo envía con reintentos (Richardson, 2018).
+La **computación en el borde** (*edge computing*) procesa los datos cerca de donde se generan, reduciendo la latencia, la dependencia de red y la exposición de datos personales (Shi et al., 2016). En Centinela, cada CAPS es un nodo de borde autónomo y el análisis agregado ocurre en un Hub central. Para garantizar entrega confiable hacia el Hub ante cortes de conectividad sin acoplamiento síncrono se aplica el **patrón Transactional Outbox** con claves de idempotencia: el evento se persiste en la misma transacción que le da origen y un proceso desacoplado lo reintenta con retroceso exponencial (Richardson, 2018; Kleppmann, 2017).
 
 ### 5.4. Aprendizaje automático con Random Forest
-Un *Random Forest* es un conjunto de árboles de decisión entrenados sobre submuestras de los datos y de las variables, cuyas predicciones se combinan por votación (Breiman, 2001). Es robusto frente al sobreajuste, maneja relaciones no lineales y permite interpretar la importancia de las variables, lo que lo hace adecuado para series epidemiológicas tabulares. Se implementó con Scikit-Learn (Pedregosa et al., 2011; Géron, 2022).
+Un *Random Forest* es un conjunto de árboles de decisión entrenados sobre submuestras de los datos y de las variables, cuyas predicciones se combinan por votación (Breiman, 2001). Es robusto frente al sobreajuste, maneja relaciones no lineales y permite interpretar la importancia de las variables, lo que lo hace adecuado para series epidemiológicas tabulares (Pedregosa et al., 2011; Géron, 2022). Para evitar fuga de datos futuros (*data leakage*) en series temporales epidemiológicas, la evaluación exige particiones estrictamente cronológicas y validación cruzada expansiva hacia adelante en lugar de muestreo aleatorio (Hyndman & Athanasopoulos, 2021).
 
 ### 5.5. Información geoespacial
-PostGIS extiende PostgreSQL con tipos y funciones espaciales, como `ST_Contains`, `ST_AsGeoJSON` e índices GIST, y permite asociar cada paciente a su barrio y servir los polígonos en formato GeoJSON (Obe & Hsu, 2021). Leaflet.js, sobre la cartografía libre de OpenStreetMap, representa esos polígonos como coropletas y mapas de calor en el navegador.
+PostGIS extiende PostgreSQL con tipos y funciones espaciales, como `ST_Contains`, `ST_AsGeoJSON` e índices GIST, permitiendo asociar cada paciente y efector sanitario a su barrio y servir polígonos y puntos en formato GeoJSON (Obe & Hsu, 2021). Leaflet.js (2024), sobre la cartografía libre de OpenStreetMap, representa esos polígonos como coropletas y mapas de calor en el navegador.
 
-### 5.6. Protección de datos y privacidad por diseño
-La Ley N° 25.326 clasifica los datos de salud como **sensibles**, exige medidas de seguridad y confidencialidad (arts. 9 y 10) y permite ceder información sin consentimiento cuando se aplica un **procedimiento de disociación** que impide identificar a los titulares (art. 11, inc. 3 e). Complementariamente, la Resolución 47/2018 de la Agencia de Acceso a la Información Pública establece medidas técnicas y organizativas recomendadas para el control de acceso, el registro de actividad, las copias de respaldo y la conservación de datos (Agencia de Acceso a la Información Pública [AAIP], 2018), mientras que la Ley N° 26.529 consagra la confidencialidad del paciente y la conservación de la historia clínica. El enfoque de **privacidad por diseño** propone siete principios, entre ellos privacidad por defecto, privacidad embebida en el diseño y seguridad de extremo a extremo (Cavoukian, 2009).
+### 5.6. Protección de datos, seguridad y privacidad por diseño
+La Ley N° 25.326 (2000) clasifica los datos de salud como **sensibles** (art. 2), exige medidas de seguridad y confidencialidad (arts. 9 y 10) y permite ceder información sin consentimiento cuando se aplica un **procedimiento de disociación** que impide identificar a los titulares (art. 11, inc. 3 e). Complementariamente, la Resolución 47/2018 de la Agencia de Acceso a la Información Pública establece medidas técnicas y organizativas recomendadas para el control de acceso, doble factor, registro de actividad, copias de respaldo cifradas y conservación (Agencia de Acceso a la Información Pública [AAIP], 2018), mientras que la Ley N° 26.529 (2009) consagra la confidencialidad e inviolabilidad de la historia clínica. El enfoque de **privacidad por diseño** propone siete principios fundacionales embebidos desde la arquitectura (Cavoukian, 2009), articulados en el ciclo de desarrollo con los riesgos de referencia OWASP Top 10 (OWASP Foundation, 2021; Hernández Bejarano, 2020).
 
 ### 5.7. Software sustentable
 La ingeniería de software verde busca reducir las emisiones asociadas al cómputo. La especificación *Software Carbon Intensity* (SCI) de la Green Software Foundation, estandarizada como ISO/IEC 21031, mide las emisiones por unidad funcional (Green Software Foundation, 2023).
@@ -194,34 +204,33 @@ El plan de trabajo original incluye los diagramas de Gantt y PERT, con camino cr
 - En el Sprint 4 se incorporó un bloque de correcciones de entrada de 21 puntos de historia, surgido de la validación manual del triage.
 - La ejecución real comprimió los Sprints 5 a 7 en días consecutivos, gracias al trabajo en paralelo sobre contratos congelados.
 
-El seguimiento consolidado en el tablero Kanban de Jira cerró los 8 sprints con el **100 % de los puntos de historia completados (266 / 266 SP)** integrados en `develop` a través de 18 *Pull Requests* revisadas:
+El seguimiento consolidado en el tablero Kanban de Jira cerró los 8 sprints con el **100 % de los puntos de historia completados (266 / 266 SP)**, ampliados posteriormente con el bloque de hardening pre-defensa (**PRs `#36`–`#40`**), el despliegue productivo en VPS y el portal versionado **`Centinela Docs`** (`v1.1.0`):
 
-| Integrante | Puntos de historia (SP) | Estado en Jira | Pull Requests integradas |
+| Integrante | Puntos de historia (SP) | Estado en Jira | Pull Requests principales |
 | :--- | :---: | :---: | :--- |
 | Budiño, Valeria | 90 / 90 (100 %) | Cerrado | PRs #21, #27, #30, #32 (y entregas S1–S3) |
 | González, Enrique Maximiliano | 82 / 82 (100 %) | Cerrado | PRs #25, #26, #28, #29, #31 (y entregas S1–S3) |
-| Pineda, Antonio Gabriel | 94 / 94 (100 %) | Cerrado | PRs #16, #17, #18, #19, #20, #22, #23, #24, #33 |
-| **Total del proyecto** | **266 / 266 (100 %)** | **8 / 8 sprints cerrados** | **18 PRs integradas con CI en verde** |
+| Pineda, Antonio Gabriel | 94 / 94 (100 %) | Cerrado | PRs #16–#20, #22–#24, #33–#40 (cierre S1–S8, pre-defensa y VPS) |
+| **Total del proyecto** | **266 / 266 (100 %)** | **8 / 8 sprints cerrados** | **23 PRs integradas con CI en verde (`v1.0.0` → `v1.1.0`)** |
 
 ### 6.3. Roles del equipo
 | Integrante | Rol principal | Módulos a cargo |
 | :--- | :--- | :--- |
 | Budiño, Valeria | Frontend, UX/UI y entregables | Admisión reactiva, ticket, *Clinical Override*, cola médica, consultorio, configuración epidemiológica, alertas y detalle de barrio, auditoría de datos personales, manual e informe |
 | González, Enrique Maximiliano | Backend, arquitectura de datos y APIs | PostgreSQL/PostGIS, modelo de datos y auditoría, algoritmo MTS, Open-Meteo, API de inferencia, sincronización de riesgo, API geoespacial, OWASP y Green Software |
-| Pineda, Antonio Gabriel | Full Stack, analítica geoespacial y QA | Repositorio y CI, pruebas de integración, telemetría Outbox y anonimización, pipeline de datos y Random Forest, visor Leaflet, despliegue y demo |
+| Pineda, Antonio Gabriel | Full Stack, analítica geoespacial, QA y DevOps | Repositorio y CI, pruebas de integración, telemetría Outbox y anonimización, pipeline ML Random Forest, visor Leaflet + 17 CAPS, 2FA/Reverb/`/personal`/`/sala-de-espera`, despliegue VPS y defensa |
 
 ### 6.4. Tecnologías y recursos
 | Capa | Tecnología |
 | :--- | :--- |
-| Nodo CAPS | PHP 8.5, Laravel 13, Livewire 4, Alpine.js, Tailwind CSS 3 |
-| Base de datos | PostgreSQL 18 + PostGIS 3.7 |
-| Hub analítico | Python 3.12, FastAPI, Pydantic, Pandas, Scikit-Learn |
-| Mapas | Leaflet.js, Leaflet.heat, OpenStreetMap |
-| Clima | API Open-Meteo |
-| Infraestructura | Docker Compose, Caddy, GitHub Actions |
-| Gestión | Jira Software, GitHub |
+| Nodo CAPS | PHP 8.5.12, Laravel 13.45, Livewire 4.4, Laravel Reverb 1.14, Alpine.js 3.4, Tailwind CSS 3 |
+| Base de datos | PostgreSQL 18 + PostGIS 3.7 (18 tablas, 41 índices, triggers PL/pgSQL) |
+| Hub analítico | Python 3.12, FastAPI, Pydantic, Pandas, Scikit-Learn (`rf-v1.0`) |
+| Mapas y clima | Leaflet.js 1.9.4, Leaflet.heat, OpenStreetMap, API Open-Meteo |
+| Infraestructura y borde | Docker Compose (9 contenedores prod), Caddy 2 (Let's Encrypt), Cloudflare DNS, SMTP (`smtps`), GitHub Actions |
+| Gestión y versionado | Jira Software, OpenProject, GitHub (`v1.0.0` / `v1.1.0` Releases) y Google Drive |
 
-Respecto del plan de trabajo, se actualizaron las versiones a las vigentes al momento del desarrollo: Livewire 4 en lugar de 3 y PostgreSQL 18 en lugar de 16.
+Respecto del plan de trabajo, se actualizaron las versiones a las vigentes al cierre: Livewire 4 en lugar de 3, PostgreSQL 18 en lugar de 16 y Laravel Reverb para sincronización en tiempo real.
 
 ---
 
@@ -230,70 +239,64 @@ Respecto del plan de trabajo, se actualizaron las versiones a las vigentes al mo
 ### 7.1. Arquitectura
 ```mermaid
 flowchart LR
-  subgraph CAPS["Nodo CAPS (red local, offline-first)"]
-    A[Admisión] --> T[Triage MTS] --> Q[Cola médica] --> C[Consultorio]
-    C -- ConsultationCompleted --> AN[AnonymizerService]
+  subgraph CAPS["Nodo CAPS (Edge, offline-first + Reverb wss://)"]
+    A[Admisión /personal] --> T[Triage MTS] --> Q[Cola médica] --> C[Consultorio]
+    Q -. Reverb 0 PII .-> SR[/sala-de-espera pública/]
+    C -- ConsultationCompleted --> AN[AnonymizerService catálogo cerrado]
     AN --> O[(outbox_telemetry_events)]
-    DB[(PostgreSQL + PostGIS<br/>datos identificatorios)]
-    D[Panel de alertas y mapa]
+    DB[(PostgreSQL + PostGIS<br/>18 tablas · datos identificatorios)]
+    D[Alertas + Mapa 113 barrios / 17 CAPS]
   end
   subgraph HUB["Hub analítico (FastAPI)"]
     I[POST /api/v1/telemetry<br/>Pydantic extra=forbid] --> H[(centinela_hub)]
     H --> M[Random Forest] --> R[GET /api/v1/neighborhoods/risks]
   end
   OM[Open-Meteo] --> CAPS
-  O -- HTTP(S) + X-CAPS-Key<br/>solo datos disociados --> I
+  O -- HTTPS + X-CAPS-Key<br/>solo datos disociados --> I
   R -- riesgo por barrio --> D
 ```
-*Figura 1. Arquitectura Edge-to-Hub de Centinela.*
+*Figura 1. Arquitectura Edge-to-Hub de Centinela (`v1.1.0`).*
 
-- El **nodo CAPS** concentra toda la operación clínica y los datos identificatorios.
+- El **nodo CAPS** concentra toda la operación clínica, autenticación 2FA TOTP, gestión `/personal` y datos identificatorios; difunde únicamente eventos sin PII hacia `/sala-de-espera`, `/triage`, `/consultas` e `/inicio` mediante **Laravel Reverb**.
 - El **Hub** tiene su propia base de datos (`centinela_hub`), con un rol de PostgreSQL al que se le revocó explícitamente el acceso a la base clínica.
-- La comunicación entre ambos es exclusivamente HTTP, autenticada con la cabecera `X-CAPS-Key`.
-- Para el despliegue en producción (`deploy/{caps,hub,proxy,scripts}`, documentado en `docs/deploy/vps_playbook.md`), el entorno se organiza en dos redes Docker internas completamente aisladas (`caps_internal` y `hub_internal`, sin puertos de base de datos expuestos al *host*) detrás de un proxy inverso **Caddy 2** encargado de la terminación HTTPS/TLS automática.
+- La comunicación entre ambos es exclusivamente HTTPS, autenticada con la cabecera `X-CAPS-Key`.
+- En el **despliegue productivo verificado (`deploy/{caps,hub,proxy,scripts}`, documentado en `docs/deploy/vps_playbook.md`)**, 9 contenedores operan en redes Docker aisladas (`centinela_caps_internal` y `centinela_hub_internal`, sin puertos de BD al host) detrás de **Caddy 2** con certificados automáticos Let's Encrypt sobre una VPS **DonWeb Ubuntu 24.04.5 LTS** (`2 vCPU / 2 GB RAM + 3 GB swap`), DNS híbrido en **Cloudflare** (`https://caps.centinelafsa.site`, `https://hub.centinelafsa.site`, redirección 301 desde `@`/`www`), **Hostinger Mail** (`smtp.hostinger.com:465` `smtps`) y respaldos diarios cifrados AES-256-CBC PBKDF2 (`H-05`).
 
 ### 7.2. Modelado de datos
-Las entidades principales son:
-- `users`: personal y rol.
-- `patients`: datos filiatorios y barrio; con borrado lógico.
-- `neighborhoods`: catálogo de **113 polígonos barriales oficiales** de Formosa Capital en SRID 4326 con índice espacial GIST, junto con nivel, probabilidad y fecha de última evaluación de riesgo.
-- `triages`: signos vitales en `jsonb`, discriminadores, prioridad algorítmica y final, estado.
-- `triage_audit_logs`: reclasificaciones, sin `updated_at` e inmutable.
-- `consultations`: diagnóstico presuntivo, notas, indicaciones y resultado.
-- `weather_records`: serie climática diaria.
-- `epidemiology_settings`: umbrales configurables.
-- `outbox_telemetry_events`: eventos pendientes y enviados.
+El esquema `centinela` integra **18 tablas** y **41 índices** con integridad referencial estricta (`RESTRICT`/`CASCADE`/`SET NULL`), destacando 10 entidades de dominio más 8 tablas auxiliares (`password_reset_tokens`, `sessions`, `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks`, `migrations`):
 
-El diccionario de datos completo y el diagrama entidad-relación están en `docs/database_dictionary.md` (Anexo B). Para la cola médica se definió un índice compuesto (`status`, `final_priority`, `created_at`) y un ordenamiento canónico por prioridad, hora de llegada e identificador.
+- `users`: 5 roles (`admission`, `triage_nurse`, `doctor`, `director`, `admin`), baja lógica (`deactivated_at` indexado, `H-04`), cambio forzado inicial (`must_change_password`, `H-02`) y columnas 2FA TOTP cifradas (`two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`).
+- `patients`: datos filiatorios, DNI único y borrado lógico (`softDeletes`).
+- `neighborhoods`: catálogo de **113 polígonos barriales oficiales** de Formosa Capital en SRID 4326 con índice espacial `GIST`, nivel, probabilidad y última sincronización de riesgo.
+- `health_centers`: catálogo georreferenciado de **17 CAPS reales** de Formosa Capital con punto espacial `Point(4326)` e índice `GIST`.
+- `triages`: signos vitales en `jsonb`, discriminadores, prioridad algorítmica/final, estado e **índice único parcial `uq_triages_one_active_per_patient`** (impide doble triage activo a nivel de BD).
+- `triage_audit_logs`: reclasificaciones sin `updated_at`, `restrictOnDelete` sobre `triage_id` y **trigger PostgreSQL `trg_triage_audit_logs_immutable`** bloqueando `UPDATE`/`DELETE` (`H-11`).
+- `consultations`: diagnóstico presuntivo del catálogo, notas, indicaciones y resultado.
+- `weather_records`, `epidemiology_settings` y `outbox_telemetry_events` (con depuración automática `telemetry:prune-sent --days=30` de registros enviados).
 
-### 7.3. Interfaces y funcionalidades principales
-**Admisión y triage.** Un único formulario registra al paciente y su primera evaluación. Mientras se cargan los signos vitales y los discriminadores, el panel lateral muestra en vivo la clasificación MTS, la espera máxima y el criterio que la determinó. Al guardar se emite el ticket con su posición estimada en la cola.
+El diagrama entidad-relación y el diccionario columna por columna residen en [`docs/database_dictionary.md`](../database_dictionary.md) (Anexo B).
+
+### 7.3. Interfaces, seguridad operativa y tiempo real
+**Autenticación 2FA y gestión de personal (`/personal`).** Las rutas de login y perfil fueron endurecidas eliminando `/register` (`H-01` → `404`) y `/perfil` (`H-04` → `404`), localizadas al 100 % en español (`/ingresar`, `/recuperar-contrasena`), con desbloqueo en vivo de límite `429` vía Reverb, cambio obligatorio inicial de clave y **2FA TOTP RFC 6238 obligatorio en los 5 roles** mediante QR SVG local offline. Desde `/personal`, el rol exclusivo `Administrador del Sistema` da de alta usuarios, asigna roles, reinicia claves o 2FA y aplica baja lógica preservando trazabilidad clínica.
+
+**Admisión y triage.** Un único formulario (`/pacientes/nuevo`) muestra el aviso informativo del art. 6 (Ley N.º 25.326), registra o precarga al paciente por DNI y calcula su clasificación MTS en vivo. Al guardar, se bloquea atómicamente cualquier doble ingreso activo y se emite el **ticket anonimizado** (`TR-XXXXX`, iniciales y últimos 3 dígitos `***DNI`, `H-10`) con su posición estimada en espera.
 
 ![Formulario de admisión con clasificación en vivo](../manuals/img/04-admision-discriminadores.png)
 *Figura 2. Discriminadores Manchester y clasificación sugerida.*
 
-**Clinical Override.** Enfermería y medicina pueden reclasificar con un clic y justificar en el momento o de forma diferida en emergencias. El modelo `TriageAuditLog` intercepta los eventos de actualización y borrado de Eloquent y lanza una excepción, de modo que la bitácora no puede alterarse desde la aplicación.
+**Clinical Override.** Enfermería y medicina pueden reclasificar con un clic y justificar en el momento o de forma diferida en emergencias. La inmutabilidad queda garantizada en Eloquent (`ImmutableModelException`) y en PostgreSQL (`trg_triage_audit_logs_immutable`).
 
 ![Reclasificación con justificación clínica](../manuals/img/09-override-modal.png)
 *Figura 3. Ventana de reclasificación auditada.*
 
-**Cola médica y consultorio.** La cola se actualiza cada 5 segundos sin recargar la página y muestra el tiempo restante de cada paciente. El consultorio presenta la ficha clínica y exige un diagnóstico presuntivo del catálogo estandarizado (siete diagnósticos, tres de ellos febriles bajo vigilancia) para cerrar la atención con alta o derivación.
+**Cola médica, sala de espera pública y consultorio.** `/consultas`, `/triage` y la nueva pantalla pública **`/sala-de-espera`** (sin login ni consulta a `patients`, equipada con aviso sonoro offline Web Audio API) se actualizan al instante por **WebSockets Laravel Reverb** con respaldo silencioso *Offline-First*. El consultorio exige un diagnóstico presuntivo del catálogo estandarizado (siete diagnósticos, tres febriles bajo vigilancia) para cerrar la atención con alta o derivación SIPEC.
 
 ![Cola de atención médica](../manuals/img/12-cola-llamado.png)
 *Figura 4. Cola médica con paciente llamado a consultorio.*
 
-**Telemetría disociada.** Al cerrarse la consulta, el evento de dominio `ConsultationCompleted` dispara `AnonymizerService`. Este servicio construye el contenido del evento a partir de una **lista blanca** de campos:
-- barrio;
-- grupo etario (infante, adolescente, adulto o mayor), calculado a partir de la fecha de nacimiento, que no se transmite;
-- prioridad MTS y diagnóstico;
-- resumen de síntomas y temperatura;
-- fecha del evento.
+**Telemetría disociada y catálogo cerrado (`H-06`, `H-07`).** Al cerrarse la consulta, `ConsultationCompleted` dispara `AnonymizerService`. El servicio ignora por completo el texto libre de síntomas y construye una **lista blanca** estricta: barrio, grupo etario, prioridad MTS, diagnóstico, códigos cerrados de síntomas (`ALLOWED_SYMPTOM_CODES`), temperatura redondeada a `0,5 °C` y fecha truncada a día (`00:00:00`). El Hub FastAPI valida el contrato con Pydantic `extra="forbid"` (HTTP `422` ante cualquier campo inesperado).
 
-El evento se guarda en la tabla Outbox, y un *job* lo envía con reintentos exponenciales. Del lado del Hub, el esquema Pydantic con `extra="forbid"` rechaza con un error 422 cualquier campo identificatorio que llegara por error.
-
-**Motor predictivo.** El *pipeline* agrupa la telemetría por semana epidemiológica y barrio y genera variables de desfase climático (`rain_lag_7d`, `rain_lag_14d`, `temp_mean_lag_7d`). Con ellas entrena un `RandomForestClassifier` de tres clases (bajo, moderado y alto). Los hiperparámetros se seleccionaron por validación cruzada temporal, para no usar datos futuros al entrenar. El artefacto (`rf-v1.0`) se sirve desde FastAPI, y un comando programado de Laravel sincroniza el riesgo de cada barrio y emite una alerta interna ante riesgo alto.
-
-**Panel epidemiológico y mapa.** El panel de alertas, el ranking, la tendencia febril y el clima se calculan con consultas agregadas en una cantidad fija de *queries*, independiente del número de barrios. Al tocar un barrio se abre su detalle con recomendaciones operativas. El mapa obtiene un GeoJSON de `GET /api/v1/geo/neighborhoods` (generado con `ST_AsGeoJSON`) y colorea los barrios según su riesgo, conservando una caché local en `localStorage` para tolerar cortes temporales. Para la demostración reproducible sin conexión a Internet se incorporó un sembrador determinístico e idempotente (`DemoScenarioSeeder`, sin dependencia de *Faker*) acompañado de un guion operativo cronometrado en cinco actos (`docs/defense/demo_script.md`).
+**Motor predictivo, mapa y 17 CAPS reales.** El *pipeline* agrupa la telemetría por semana epidemiológica y barrio con 18 variables rezagadas 7–14 días sin *data leakage* y sirve `RandomForestClassifier` (`rf-v1.0`) en `< 200 ms`. En `/inicio`, el visor Leaflet (`113` polígonos PostGIS con caché `localStorage` + capa de calor `leaflet.heat`) incorpora los marcadores georreferenciados de los **17 CAPS reales de Formosa Capital** destacando el nodo local con halo pulsante. Todo el entorno demostrativo opera 100 % offline con `DemoScenarioSeeder` y `docs/defense/demo_script.md`.
 
 ![Panel de alertas epidemiológicas](../manuals/img/19-dashboard-alertas.png)
 *Figura 5. Alertas, métricas y ranking de barrios por riesgo.*
@@ -301,8 +304,8 @@ El evento se guarda en la tabla Outbox, y un *job* lo envía con reintentos expo
 ![Mapa coroplético de riesgo por barrio](../manuals/img/20-mapa-barrios.png)
 *Figura 6. Mapa de Formosa Capital coloreado por nivel de riesgo.*
 
-### 7.4. Código relevante
-El cálculo de casos febriles por barrio resuelve en una sola consulta lo que, hecho por barrio, generaría un problema N+1:
+### 7.4. Código relevante y consultas SQL/PostGIS críticas
+La obtención de conteos febriles por barrio, la posición estimada en espera (`Triage::estimatedQueuePosition`) y el cruce espacial (`ST_Contains`) resuelven en consultas parametrizadas $O(1)$ con índices compuestos y GIST:
 
 ```php
 $counts = $this->closedConsultations(CarbonImmutable::now()->subDays(self::WINDOW_DAYS))
@@ -315,84 +318,73 @@ return DB::table('neighborhoods')
     ->leftJoinSub($counts, 'c', 'c.neighborhood_id', '=', 'neighborhoods.id');
 ```
 
-La disociación se apoya en una lista blanca y no en una lista negra: lo que no está explícitamente permitido no sale del CAPS. El código fuente completo y la documentación técnica se encuentran en [https://github.com/Gabiota2806/centinela](https://github.com/Gabiota2806/centinela), complementados por el repositorio de planificación y relevamiento de campo en [https://github.com/Gabiota2806/centinela-docs](https://github.com/Gabiota2806/centinela-docs).
+Complementariamente, la re-evaluación concurrente utiliza bloqueo pesimista transaccional (`lockForUpdate()` bajo `DB::transaction`), el unicidad de ingreso activo queda reforzada por el índice parcial `uq_triages_one_active_per_patient` y la auditoría inmutable por el trigger `BEFORE UPDATE OR DELETE ON triage_audit_logs`. El código fuente completo y la documentación versionada se alojan en [https://github.com/Gabiota2806/centinela](https://github.com/Gabiota2806/centinela), junto con planificación y relevamiento de campo en [https://github.com/Gabiota2806/centinela-docs](https://github.com/Gabiota2806/centinela-docs).
 
 ---
 
 ## 8. Resultados y Pruebas
 
-### 8.1. Resultados obtenidos
-| Requerimiento | Estado | Observación |
+### 8.1. Resultados obtenidos y matriz de trazabilidad funcional
+| Requerimiento | Estado | Evidencia principal y observación (`v1.1.0`) |
 | :--- | :---: | :--- |
-| RF01 Usuarios y control de acceso por rol | Cumplido | 4 roles con autorización en rutas y componentes. El nivel ministerial se representa con el rol de dirección |
-| RF02 Registro de pacientes | Cumplido | Padrón local, búsqueda por DNI y bloqueo de ingresos duplicados |
-| RF03 Triage MTS automatizado | Cumplido | 5 niveles por signos vitales y discriminadores |
-| RF04 Cola médica en tiempo real | Cumplido | Actualización cada 5 s y estados completos |
-| RF05 Cierre con diagnóstico | Cumplido | Catálogo de 7 diagnósticos, obligatorio |
-| RF06 Ingesta meteorológica | Cumplido | Cron diario con contingencia local de 7 días |
-| RF07 Motor predictivo | Cumplido con datos sintéticos | Ver 8.3 |
-| RF08 Mapa geoespacial | Cumplido | Coropletas, mapa de calor y detalle sobre 113 barrios oficiales |
-| RF09 Alertas sanitarias | Cumplido | Avisos de riesgo alto, umbral febril y lluvia |
-| RF10 Reportes y exportación | Parcial | Métricas en pantalla, sin exportación |
-| RF11 Clinical Override auditado | Cumplido | Bitácora inmutable con justificación diferida |
-| RF12 Telemetría asíncrona offline | Cumplido | Outbox con reintentos exponenciales |
-| RNF01 Ley N° 25.326 | Cumplido con observaciones | Ver 8.4 |
-| RNF02 Responsive | Cumplido | Verificado en escritorio y tablet (768 px) |
-| RNF03 Rendimiento < 1,5 s | Cumplido | Ver 8.2 |
-| RNF04 Green Software | Cumplido | 158,5 MiB RAM, SCI ≈ 1,04 gCO₂eq/episodio y presupuesto SQL O(1) (Anexo D) |
-| RNF05 Seguridad OWASP | Cumplido | 10 categorías evaluadas, cabeceras seguras y rate limiting dual (Anexo D) |
-| RNF06 Offline-first | Cumplido | La operación clínica no depende de internet |
+| RF01 Usuarios, RBAC y 2FA | Cumplido | **5 roles** (`UserRole`), gestión `/personal`, **2FA TOTP obligatorio** (`TotpService`), recuperación SMTP y cierre `/register` y `/perfil` (`404`) |
+| RF02 Registro de pacientes | Cumplido | Padrón `/pacientes`, búsqueda por DNI y bloqueo atómico de ingresos duplicados (`uq_triages_one_active_per_patient`) |
+| RF03 Triage MTS automatizado | Cumplido | 5 niveles por signos vitales y discriminadores, más ticket anonimizado (`TR-XXXXX`, iniciales + `***DNI`) |
+| RF04 Cola médica y sala en vivo | Cumplido | Actualización en vivo por WebSockets Reverb (`caps.clinical-queue` / `caps.waiting-room`) y pantalla pública `/sala-de-espera` con 0 PII |
+| RF05 Cierre con diagnóstico | Cumplido | Catálogo de 7 diagnósticos presuntivos, obligatorio, despachando `ConsultationCompleted` |
+| RF06 Ingesta meteorológica | Cumplido | Cron diario `weather:fetch-daily` con contingencia local de 7 días |
+| RF07 Motor predictivo | Cumplido con datos sintéticos | Pipeline `18` features rezagadas 7–14 días y `rf-v1.0` (`89,72 %` recall en `high`, ver 8.3) |
+| RF08 Mapa geoespacial | Cumplido | Coropletas, heatmap, detalle barrial y marcadores sobre **113 barrios oficiales** y **17 CAPS reales** |
+| RF09 Alertas sanitarias | Cumplido | Avisos de riesgo alto, umbral febril, lluvia e indicador `HubConnectionStatus` |
+| RF10 Reportes y exportación | Parcial | Métricas en pantalla y modal por barrio, sin exportación PDF/CSV |
+| RF11 Clinical Override auditado | Cumplido | Bitácora inmutable en Eloquent (`ImmutableModelException`) y PostgreSQL (`restrictOnDelete` + trigger `trg_triage_audit_logs_immutable`) |
+| RF12 Telemetría asíncrona offline | Cumplido | Outbox con catálogo cerrado de síntomas (`H-06`), fecha diaria/temp. `0,5 °C` (`H-07`) y depuración automática `telemetry:prune-sent` |
+| RNF01 Ley N° 25.326 | Cumplido técnico | **18 controles (`C-01`–`C-18`)** y cierre técnico completo `H-01`–`H-13`; solo restan trámites organizativos AAIP/ARCO/10 años (ver 8.4) |
+| RNF02 Responsive | Cumplido | Verificado en escritorio, tablet (`768 px`) y modo televisor (`/sala-de-espera`) |
+| RNF03 Rendimiento < 1,5 s | Cumplido | Pantallas en `57,7–207,7 ms` ($O(1)$), inferencia ML `< 200 ms`, `ST_Contains` en `1,33 ms` y 60 fps en Leaflet |
+| RNF04 Green Software | Cumplido | `158,5 MiB` RAM en desarrollo (`~487 MiB` en producción para 9 contenedores), `SCI ≈ 1,04 gCO₂eq/episodio` y presupuesto SQL $O(1)$ (Anexo D) |
+| RNF05 Seguridad OWASP | Cumplido | 10 categorías evaluadas (`86` tests / `673` aserciones), CSP con `wss://`, rate limiting dual y **`0` avisos en `composer audit`** (`Laravel 13.45.0`) |
+| RNF06 Offline-first | Cumplido | Admisión, 2FA TOTP, triage, cola, `/sala-de-espera` y consultorio 100 % independientes de Internet |
 
-### 8.2. Estrategias de prueba y validación
-- **Pruebas automatizadas (646 pruebas en verde al cierre del Sprint 8):**
-  - **59 archivos de PHPUnit con 565 pruebas (3.183 aserciones):** pruebas unitarias, de integración con PostGIS, componentes Livewire, cumplimiento normativo (`PersonalDataProtectionTest`), hardening de seguridad (`OwaspHardeningTest`, `SecurityHeadersMiddlewareTest`), presupuesto SQL (`QueryEfficiencyBudgetTest`) y una suite integral de punta a punta (`FullSystemE2ETest`) que valida el circuito clínico y epidemiológico completo en modo *offline-first*.
-  - **57 pruebas de `pytest` en el Hub (6 archivos):** validación de contratos, rechazo HTTP `422` de campos identificatorios, ausencia de *data leakage* en el *pipeline* temporal, unificación de *routers* y latencia de inferencia.
-  - **24 pruebas de Node (`node --test`, 4 archivos):** lógica del visor Leaflet, sanitización anti-XSS, caché *offline*, rendimiento a 60 fps y ausencia de fugas de memoria sobre un conjunto sintético de 105 polígonos.
-- **Integración continua:** cada *Pull Request* ejecuta estilo, *build*, pruebas JS y PHPUnit sobre PostgreSQL/PostGIS.
-- **Validación de campo, QA manual y ensayo de defensa:** los requerimientos iniciales se contrastaron con la entrevista al personal de enfermería del CAPS "Dr. Luis María Codda". Además, cada historia de usuario se cerró con una guía de QA en navegador verificando ausencia de errores en consola y *logs*, respuesta en escritorio y tablet (`768 px`) y casos límite (como concurrencia al cerrar una consulta desde dos pestañas), consolidados en un ensayo integral *offline* en cinco actos (`docs/defense/demo_script.md`).
-- **Rendimiento, seguridad y sustentabilidad:**
-  - **Inferencia del modelo:** `< 200 ms` verificado automáticamente en lote sobre los **113 barrios oficiales** (73,8 ms individual y 27,3 ms en lote de referencia de 24 barrios).
-  - **Pantallas principales del nodo:** entre `57,7` y `207,7 ms` de servidor, con complejidad SQL O(1) verificada automáticamente en CI (`QueryEfficiencyBudgetTest`).
-  - **Consulta espacial PostGIS (`ST_Contains`) con índice GIST sobre 113 barrios:** `1,33 ms` frente a `24,34 ms` en recorrido secuencial (**18,3 veces más rápida**, −94,5 % de tiempo de CPU).
-  - **Cola médica con índice compuesto sobre 5.030 episodios:** `0,25 ms`.
-  - **Hardening OWASP Top 10 (2021):** alineado con prácticas de desarrollo ágil seguro (Hernández Bejarano, 2020), se implementó `SecurityHeadersMiddleware` (CSP, HSTS condicional, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP y supresión de `X-Powered-By`) y *rate limiting* dual (`5/min` por cuenta+IP y `20/min` por IP para entornos NAT de CAPS), con 0 vulnerabilidades en `npm audit` y evaluación documentada de `composer audit` (Anexo D).
-  - **Software sustentable (*Green Software*, ISO/IEC 21031):** el stack operativo del nodo CAPS consume **158,5 MiB de RAM** y **0,08 % de CPU** en estado basal, con una intensidad de carbono estimada **SCI ≈ 1,04 gCO₂eq por episodio clínico**, lo que representa una reducción neta superior al **85 %** frente al circuito tradicional en papel A4 y permite reutilizar equipos institucionales existentes (Anexo D).
+### 8.2. Estrategias de prueba, validación y usabilidad
+- **Pruebas automatizadas (`759` pruebas en verde al cierre `v1.1.0`, `0` fallos):**
+  - **69 archivos de PHPUnit 12 con 670 pruebas (`4.349` aserciones):** pruebas unitarias, integración PostGIS, Livewire, RBAC de 5 roles, **2FA TOTP** (`TwoFactorAuthenticationTest`, `TotpServiceTest`), gestión `/personal` (`StaffManagementTest`), sala de espera sin PII (`WaitingRoomDisplayTest`), WebSockets Reverb (`WebSocketBroadcastTest`, `RateLimitWebSocketTest`), unicidad atómica (`ActiveTriageUniquenessTest`), capa CAPS (`HealthCentersApiTest`), cumplimiento normativo (`PersonalDataProtectionTest`), hardening (`OwaspHardeningTest`, `SecurityHeadersMiddlewareTest`), presupuesto SQL (`QueryEfficiencyBudgetTest`) y suite E2E (`FullSystemE2ETest`).
+  - **Estándar PHP Laravel Pint:** **199 archivos PASS** (`0` incidencias).
+  - **57 pruebas de `pytest` en el Hub (6 archivos):** contratos, rechazo HTTP `422` de PII, ausencia de *data leakage*, unificación de *routers* y latencia de inferencia.
+  - **32 pruebas de Node (`node --test`, 6 archivos):** visor Leaflet, marcadores de CAPS (`health-centers.test.js`), WebSockets (`centinela-ws.test.js`), sanitización XSS, caché offline, 60 fps y ausencia de fugas de memoria.
+- **Integración continua y despliegue verificado:** cada *Pull Request* ejecuta Pint, Vite, pruebas JS y PHPUnit sobre PostgreSQL/PostGIS; adicionalmente se validó en vivo la réplica productiva en VPS DonWeb (`https://caps.centinelafsa.site` y `https://hub.centinelafsa.site/health`) con Caddy HTTPS Let's Encrypt, backups cifrados AES-256-CBC y envío SMTP TLS.
+- **Validación de campo, QA manual y declaración formal de usabilidad:** los flujos iniciales se validaron contra la entrevista del `21/10/2026` en el CAPS "Dr. Luis María Codda" (`Analisis_Entrevista_CAPS_Codda.md`), complementada con QA manual en escritorio/tablet y ensayo en 5 actos (`demo_script.md`). Por ausencia de convenio institucional y alcance académico del TIF, **no se ejecutaron aún pruebas formales de usabilidad (SUS / heurísticas) ni aceptación clínica con usuarios finales reales**, quedando establecidas como prioridad inmediata previa a un piloto sanitario.
+- **Rendimiento, seguridad y sustentabilidad:** inferencia ML en `< 200 ms`, pantallas del nodo en `57,7`–`207,7 ms` ($O(1)$), consulta espacial `ST_Contains` con índice GIST en `1,33 ms` vs `24,34 ms` (`18,3×` más rápida), cola médica en `0,25 ms`, **`0` avisos en `composer audit`**, consumo basal de **`158,5 MiB` RAM** en desarrollo (`~487 MiB` en producción para los 9 contenedores en VPS de 2 GB) y **`SCI ≈ 1,04 gCO₂eq/episodio`** (`-89 %` frente al circuito en papel A4, Anexo D).
 
-### 8.3. Evaluación del modelo predictivo
-El modelo se evaluó sobre un **año completo no visto** durante el entrenamiento (diciembre de 2025 a noviembre de 2026) de la serie sintética:
+### 8.3. Evaluación del modelo predictivo (`rf-v1.0`)
+El modelo se evaluó sobre un **año completo no visto** (`N = 1.224` semanas-barrio, diciembre de 2025 a noviembre de 2026) respecto del entrenamiento (`2.472` semanas-barrio) de la serie sintética calibrada de Formosa Capital:
 
-| Métrica | Valor |
-| :--- | :---: |
-| Exactitud (*accuracy*) | 71,41 % |
-| F1 macro | 0,6897 (validación cruzada temporal: 0,6812) |
-| *Recall* de la clase "riesgo alto" | 89,72 % (323 de 360 semanas-barrio) |
-| Semanas de brote clasificadas como "riesgo bajo" | 0 |
+| Clase Real \ Predicha | Pred. `low` | Pred. `moderate` | Pred. `high` | Soporte | Precisión | Recall | F1-Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`low` (0)** | **411** *(70,1 %)* | 161 *(27,5 %)* | 14 *(2,4 %)* | 586 | 0,8562 | 0,7014 | 0,7711 |
+| **`moderate` (1)** | 69 *(24,8 %)* | **140** *(50,4 %)* | 69 *(24,8 %)* | 278 | 0,4142 | 0,5036 | 0,4545 |
+| **`high` (2)** | **0** *(0,0 %)* | 37 *(10,3 %)* | **323** *(89,7 %)* | 360 | 0,7956 | **0,8972** | 0,8433 |
 
-Para la vigilancia, el error más costoso es no detectar un brote. Por eso se priorizó el *recall* de la clase alta, aun a costa de algunas falsas alarmas.
+- **Métricas globales:** Exactitud (*Accuracy*) = **`71,41 %`** · Macro-F1 = **`0,6897`** (validación cruzada temporal: `0,6812`) · Weighted-F1 = **`0,7205`**.
+- **Análisis de sensibilidad:** mediante `class_weight="balanced"`, **ninguna semana de brote real (`high`) fue subestimada como riesgo bajo (`0` falsos negativos extremos)**, priorizando alertas tempranas sujetas a verificación directiva; las variables climáticas rezagadas 7–14 días (`vector_suitability_lag_7_14d`, `humidity_mean_lag_7d`, `temp_mean_lag_14d`, `temp_mean_lag_7d`) explicaron más del 62 % de la importancia del modelo.
 
-### 8.4. Cumplimiento de la protección de datos
-La auditoría técnica contrastada frente a la Ley N° 25.326 y las medidas recomendadas por la Resolución 47/2018 (AAIP, 2018) verificó 15 controles con evidencia en código y pruebas automatizadas, y registró 13 hallazgos (Anexo C).
+### 8.4. Cumplimiento de la protección de datos (`Ley N° 25.326`)
+La auditoría técnica contrastada frente a la Ley N.º 25.326, la Ley N.º 26.529 y la Resolución AAIP 47/2018 verificó **18 controles (`C-01`–`C-18`)** con pruebas en CI y dio cierre a los **13 hallazgos registrados (`H-01`–`H-13`, Anexo C)**:
 
-- **Hallazgo crítico corregido:** el formulario de registro público heredado del kit de autenticación permitía a cualquier persona en la red del CAPS crearse una cuenta con acceso al padrón de pacientes. Se eliminó y se cubrió con pruebas.
-- **Pendientes antes de operar con datos reales:**
-  - contraseñas obligatorias en las cuentas de demostración;
-  - HTTPS en la red local;
-  - catálogo cerrado de síntomas para la telemetría;
-  - las obligaciones organizativas del responsable de la base (inscripción ante la AAIP, aviso al paciente y política de conservación).
+- **Hallazgos técnicos resueltos (`100 %` cerrados en software/despliegue):** eliminación de registro público (`/register` → `404`, `H-01`) y autoeliminación de perfil (`/perfil` → `404`, `H-04`), contraseñas iniciales seguras y cambio forzado (`H-02`), HTTPS/TLS en Caddy + cookies seguras (`H-03`), backups cifrados AES-256-CBC PBKDF2 (`H-05`), catálogo cerrado de síntomas sin texto libre (`H-06`), truncado diario de fecha y redondeo térmico a `0,5 °C` (`H-07`), ticket impreso con iniciales y `***DNI` (`H-10`), `restrictOnDelete` + trigger PostgreSQL inmutable (`H-11`), cabeceras OWASP (`H-12`), depuración programada de Outbox enviado (`H-08` técnico), aviso art. 6 en admisión (`H-09` técnico) y sesión de 8 horas compensada con 2FA TOTP obligatorio en los 5 roles (`H-13`).
+- **Pendientes organizativos exclusivos de la autoridad sanitaria (previos a operación clínica real):**
+  - inscripción formal de la base clínica ante la AAIP (art. 21) y exhibición física de cartelera informativa en el CAPS (`H-09`);
+  - aprobación institucional de la política de retención mínima de 10 años (Ley N.º 26.529) y designación del circuito administrativo de atención de derechos ARCO (`H-08`).
 
 ### 8.5. Evaluación frente a los objetivos
-- **Objetivos 1 a 3 y 5:** se cumplieron en su totalidad.
-- **Objetivo 4:** se cumplió en su dimensión técnica (pipeline, modelo e inferencia integrados), con la salvedad de que se validó sobre datos sintéticos.
-- **Objetivo 6:** se cumplió en el diseño y quedó documentado con evidencia verificable, con un plan de remediación para los hallazgos pendientes.
+- **Objetivos 1 a 3, 5 y dimensión técnica del 6:** cumplidos al 100 % y verificados tanto en entorno local Docker como en despliegue productivo HTTPS (`centinelafsa.site`).
+- **Objetivo 4:** cumplido en su dimensión técnica (*pipeline*, `Random Forest` e inferencia `< 200 ms`), con la salvedad explícita de haberse validado sobre datos sintéticos calibrados de Formosa Capital.
+- **Restante del Objetivo 6:** solo restan las gestiones administrativas propias de la autoridad sanitaria responsable de la base de datos.
 
 ### 8.6. Limitaciones encontradas
-- **Datos:** la ausencia de datos clínicos reales impide estimar el desempeño epidemiológico verdadero del modelo.
-- **Integración:**
-  - Al integrar módulos desarrollados en paralelo surgieron incompatibilidades de configuración entre la telemetría y el cliente del Hub, que requirieron corrección posterior.
-  - La comunicación entre ramas paralelas exigió contratos congelados y disciplina en la trazabilidad.
-- **Interfaz:**
-  - Hubo errores sutiles de los componentes reactivos; por ejemplo, un formulario que quedaba fuera de la raíz del componente y no guardaba los datos. Se detectaron recién en la validación manual, lo que reforzó la necesidad de probar las acciones y no solo el renderizado.
-  - La gestión de usuarios desde la interfaz y la exportación de reportes quedaron fuera del tiempo disponible.
+- **Datos reales:** la ausencia de convenio y series clínicas históricas del efector impide medir el desempeño epidemiológico real del modelo y exige recalibración previa a un piloto sanitario.
+- **Integración y despliegue:** al unificar ramas paralelas surgieron desajustes de configuración entre cliente Hub, empaquetado Python (`backend_analytics`) y puertos SSH de infraestructura (`5681` en VPS Ubuntu 24.04), resueltos y blindados mediante `DeployProductionReadinessTest` y fixes en `bootstrap-ubuntu.sh` / `deploy/hub/`.
+- **Alcance funcional remanente:** la exportación de reportes estadísticos (RF10) y las pruebas formales de usabilidad (SUS) con personal real de CAPS quedan fuera de la ventana de este TIF.
 
 ---
 
@@ -401,29 +393,28 @@ La auditoría técnica contrastada frente a la Ley N° 25.326 y las medidas reco
 ### 9.1. Reflexiones
 Centinela demuestra que es posible ordenar la atención del primer nivel por gravedad clínica y, con los mismos registros, alimentar una vigilancia epidemiológica anticipada, sin que la identidad de los pacientes salga del centro de salud. La arquitectura *Edge-to-Hub* resultó la decisión central del proyecto: resolvió a la vez la resiliencia frente a cortes de conectividad y la restricción legal sobre datos sensibles.
 
-En lo metodológico, congelar los contratos antes de paralelizar permitió que tres personas desarrollaran módulos interdependientes al mismo tiempo. El desarrollo guiado por pruebas, junto con la integración continua, dio la confianza necesaria para refactorizar e integrar sin regresiones. A la vez, la experiencia mostró que las pruebas automatizadas no reemplazan la validación manual de la experiencia de uso.
+En lo metodológico, congelar los contratos antes de paralelizar permitió que tres personas desarrollaran módulos interdependientes al mismo tiempo. El desarrollo guiado por pruebas, junto con la integración continua, dio la confianza necesaria para evolucionar el sistema tras la evaluación inicial —sumando 2FA obligatorio, gestión `/personal`, sala de espera en tiempo real sin PII, 17 CAPS y despliegue productivo HTTPS— sin introducir regresiones. A la vez, la experiencia mostró que las pruebas automatizadas no reemplazan la validación manual ni el relevamiento directo en terreno.
 
-Desde la experiencia del equipo, construir Centinela implicó dar el salto desde proyectos académicos acotados hacia un sistema distribuido con restricciones reales de salud pública, privacidad legal y conectividad intermitente. El relevamiento en el CAPS "Dr. Luis María Codda" nos obligó a contrastar nuestras suposiciones iniciales con la rutina concreta de la enfermería de guardia, redefiniendo flujos clave como la unificación de admisión y triage o el *Clinical Override* con justificación diferida. La mayor dificultad estuvo en coordinar tres líneas de desarrollo en paralelo sobre tecnologías distintas (Laravel/Livewire, PostGIS, FastAPI/Scikit-Learn y Leaflet) sin romper integraciones; superarla exigió disciplina en contratos escritos, revisión cruzada de cada *Pull Request* y respeto estricto por las pruebas automatizadas y el QA manual. Ese aprendizaje colaborativo —sumado a la comunicación técnica continua entre perfiles de frontend, backend y analítica— constituyó el principal valor formativo del proyecto.
+Desde la experiencia del equipo, construir Centinela implicó dar el salto desde proyectos académicos acotados hacia un sistema distribuido con restricciones reales de salud pública, privacidad legal y conectividad intermitente. El relevamiento en el CAPS "Dr. Luis María Codda" nos obligó a contrastar nuestras suposiciones iniciales con la rutina concreta de la enfermería de guardia, redefiniendo flujos clave como la unificación de admisión y triage o el *Clinical Override* con justificación diferida. La mayor dificultad estuvo en coordinar líneas de desarrollo en paralelo sobre tecnologías distintas (Laravel/Livewire/Reverb, PostGIS, FastAPI/Scikit-Learn, Leaflet y Docker/Caddy) manteniendo trazabilidad; superarla exigió disciplina en contratos escritos, revisión cruzada de cada *Pull Request* y respeto estricto por las pruebas automatizadas. Ese aprendizaje colaborativo constituyó el principal valor formativo del proyecto.
 
 ### 9.2. Aportes realizados
-- Una herramienta de código abierto, sin costos de licencia, desplegable en equipamiento existente de los CAPS.
-- Un circuito de triage estandarizado y auditado que vuelve visible y equitativo el orden de atención.
-- Un modelo de integración entre atención primaria y vigilancia que respeta la Ley N° 25.326 por diseño.
-- Documentación reutilizable: contratos técnicos, auditoría de cumplimiento, informe de sustentabilidad y manual de usuario.
+- Una herramienta de código abierto, sin costos de licencia, desplegable tanto on-premise en un CAPS como en VPS cloud de bajos recursos (`2 GB` RAM + swap).
+- Un circuito completo de triage estandarizado, sala pública sin PII y auditoría médico-legal inmutable en aplicación y base de datos.
+- Un modelo de integración entre atención primaria y vigilancia epidemiológica que cierra técnicamente la Ley N.º 25.326 y el estándar OWASP Top 10 desde la arquitectura.
+- Documentación versionada (`Centinela Docs`): contratos técnicos, auditorías de cumplimiento/seguridad/sustentabilidad, diccionario de datos, manual ilustrado, playbook VPS y este informe.
 
 ### 9.3. Posibles mejoras y continuidad
-1. **Validación con datos reales.** Validar el modelo con datos epidemiológicos reales, en convenio con la autoridad sanitaria provincial, y reentrenarlo periódicamente.
-2. **Gestión de usuarios y cuentas.** Pantalla de gestión de usuarios para la dirección, con baja lógica, y contraseñas obligatorias en producción.
-3. **Seguridad y privacidad.** HTTPS en la red local, cifrado de copias de respaldo, catálogo cerrado de síntomas y fechas truncadas en la telemetría.
-4. **Reportes.** Exportación de reportes estadísticos (RF10) y tablero ministerial multi-CAPS.
-5. **Interoperabilidad.** Integración con los sistemas nacionales de vigilancia y con la historia clínica electrónica provincial.
-6. **Usabilidad con personal real.** Pruebas de usabilidad con personal de los CAPS y medición del impacto en los tiempos de espera.
+1. **Validación con datos reales:** recalibrar el modelo predictivo con series epidemiológicas oficiales mediante convenio con la autoridad sanitaria provincial.
+2. **Formalización institucional (`H-08` / `H-09`):** completar la inscripción ante la AAIP, política formal de retención de 10 años y circuito administrativo ARCO.
+3. **Reportes y multi-CAPS:** exportación de reportes estadísticos (RF10) en PDF/CSV y tablero ministerial central multi-efector en el Hub.
+4. **Interoperabilidad sanitaria:** integración con los sistemas nacionales de vigilancia (SNVS 2.0 / SISA) y con la historia clínica electrónica provincial (SIGHO 4.0).
+5. **Usabilidad con personal real:** ejecutar pruebas formales de usabilidad (SUS / heurísticas) y medición de tiempos de espera junto al personal del CAPS.
 
 ---
 
 ## 10. Bibliografía
 
-Agencia de Acceso a la Información Pública. (2018). *Resolución 47/2018: Medidas de seguridad recomendadas para el tratamiento y conservación de los datos personales*. Boletín Oficial de la República Argentina.
+Agencia de Acceso a la Información Pública. (2018). *Resolución 47/2018: Medidas de seguridad recomendadas para el tratamiento y conservación de los datos personales*. Boletín Oficial de la República Argentina. https://www.argentina.gob.ar/normativa/nacional/resoluci%C3%B3n-47-2018-312662
 
 Beck, K. (2003). *Test-driven development: By example*. Addison-Wesley.
 
@@ -431,11 +422,21 @@ Breiman, L. (2001). Random forests. *Machine Learning, 45*(1), 5–32. https://d
 
 Cavoukian, A. (2009). *Privacy by design: The 7 foundational principles*. Information and Privacy Commissioner of Ontario.
 
+Colón-González, F. J., Fezzi, C., Lake, I. R., & Hunter, P. R. (2013). The effects of weather and climate change on dengue. *PLOS Neglected Tropical Diseases, 7*(11), e2503. https://doi.org/10.1371/journal.pntd.0002503
+
 Géron, A. (2022). *Hands-on machine learning with Scikit-Learn, Keras, and TensorFlow* (3rd ed.). O'Reilly Media.
 
-Green Software Foundation. (2023). *Software Carbon Intensity (SCI) specification* (v1.0). https://greensoftware.foundation/
+Green Software Foundation. (2023). *Software Carbon Intensity (SCI) specification* (ISO/IEC 21031). https://greensoftware.foundation/
 
 Hernández Bejarano, M. (2020). *Ciclo de vida de desarrollo ágil de software seguro*. Fundación Universitaria Los Libertadores. https://elibro.net/es/lc/unne/titulos/197008
+
+Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3rd ed.). OTexts. https://otexts.com/fpp3/
+
+Kleppmann, M. (2017). *Designing data-intensive applications: The big ideas behind reliable, scalable, and maintainable systems*. O'Reilly Media.
+
+Laravel. (2026). *Laravel documentation (v13.x)*. https://laravel.com/docs
+
+Leaflet. (2024). *Leaflet: An open-source JavaScript library for mobile-friendly interactive maps*. https://leafletjs.com/reference.html
 
 Ley N° 25.326. (2000). *Protección de los datos personales*. Boletín Oficial de la República Argentina.
 
@@ -449,13 +450,19 @@ Obe, R. O., & Hsu, L. S. (2021). *PostGIS in action* (3rd ed.). Manning Publicat
 
 Open-Meteo. (2024). *Weather API documentation*. https://open-meteo.com/en/docs
 
+OWASP Foundation. (2021). *OWASP Top 10: The ten most critical web application security risks*. https://owasp.org/Top10/
+
 Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., & Duchesnay, É. (2011). Scikit-learn: Machine learning in Python. *Journal of Machine Learning Research, 12*, 2825–2830.
+
+PostgreSQL Global Development Group & PostGIS Development Group. (2026). *PostgreSQL 18 & PostGIS 3.7 documentation*. https://www.postgresql.org/docs/18/index.html
 
 Pressman, R. S. (2010). *Ingeniería del software: Un enfoque práctico* (7.ª ed.). McGraw-Hill.
 
-Richardson, C. (2018). *Microservices patterns*. Manning Publications.
+Richardson, C. (2018). *Microservices patterns: With examples in Java*. Manning Publications.
 
 Shi, W., Cao, J., Zhang, Q., Li, Y., & Xu, L. (2016). Edge computing: Vision and challenges. *IEEE Internet of Things Journal, 3*(5), 637–646. https://doi.org/10.1109/JIOT.2016.2579198
+
+Shortliffe, E. H., & Sepúlveda, M. J. (2018). Clinical decision support in the era of artificial intelligence. *JAMA, 320*(21), 2199–2200. https://doi.org/10.1001/jama.2018.17163
 
 Sommerville, I. (2011). *Ingeniería de software* (9.ª ed.). Pearson Educación.
 
@@ -470,5 +477,5 @@ World Health Organization. (2009). *Dengue: Guidelines for diagnosis, treatment,
 - **Anexo C — Auditoría de protección de datos personales (Ley N° 25.326):** [`docs/compliance/ley_25326_audit.md`](../compliance/ley_25326_audit.md).
 - **Anexo D — Informes de seguridad OWASP y Green Software:** [`docs/security/owasp_audit.md`](../security/owasp_audit.md) y [`docs/sustainability/green_software_report.md`](../sustainability/green_software_report.md).
 - **Anexo E — Manual de usuario y guía de operación:** [`docs/manuals/manual_operativo_caps.md`](../manuals/manual_operativo_caps.md).
-- **Anexo F — Contratos técnicos, despliegue y guion de defensa:** [`docs/specs/00_contracts.md`](../specs/00_contracts.md), [`docs/specs/global_spec.md`](../specs/global_spec.md), [`docs/deploy/vps_playbook.md`](../deploy/vps_playbook.md) y [`docs/defense/demo_script.md`](../defense/demo_script.md).
-- **Anexo G — Repositorios del proyecto:** código fuente y documentación técnica en [https://github.com/Gabiota2806/centinela](https://github.com/Gabiota2806/centinela); documentación de planificación y relevamiento de campo en [https://github.com/Gabiota2806/centinela-docs](https://github.com/Gabiota2806/centinela-docs).
+- **Anexo F — Contratos técnicos, despliegue, guion de defensa y portal de versiones (`Centinela Docs`):** [`docs/README.md`](../README.md), [`docs/specs/00_contracts.md`](../specs/00_contracts.md), [`docs/specs/global_spec.md`](../specs/global_spec.md), [`docs/deploy/vps_playbook.md`](../deploy/vps_playbook.md) y [`docs/defense/demo_script.md`](../defense/demo_script.md).
+- **Anexo G — Repositorios del proyecto y releases:** código fuente y documentación versionada (`v1.0.0` / `v1.1.0`) en [https://github.com/Gabiota2806/centinela](https://github.com/Gabiota2806/centinela); planificación y relevamiento de campo en [https://github.com/Gabiota2806/centinela-docs](https://github.com/Gabiota2806/centinela-docs).
