@@ -8,9 +8,11 @@ use App\Enums\TriageStatus;
 use App\Models\Patient;
 use App\Models\Triage;
 use App\Models\User;
+use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
 
@@ -155,7 +157,100 @@ class PersonalDataProtectionTest extends TestCase
         $this->assertSame('production', $env['APP_ENV']);
         $this->assertSame('false', $env['APP_DEBUG'], 'APP_DEBUG=true mostraría trazas con datos en pantalla');
         $this->assertSame('true', $env['SESSION_ENCRYPT']);
+        $this->assertSame('true', $env['SESSION_SECURE_COOKIE'], 'H-03: cookie segura obligatoria en producción');
+        $this->assertStringStartsWith('https://', $env['APP_URL']);
+        $this->assertStringStartsWith('https://', $env['CENTINELA_HUB_URL']);
+        $this->assertSame('https', $env['VITE_REVERB_SCHEME']);
         $this->assertContains($env['LOG_LEVEL'], ['warning', 'error', 'critical', 'alert', 'emergency']);
+        $this->assertNotSame(DemoSeeder::DEFAULT_DEV_PASSWORD, $env['CENTINELA_DEMO_PASSWORD']);
+        $this->assertStringStartsWith('REEMPLAZAR_POR_', $env['CENTINELA_DEMO_PASSWORD']);
+    }
+
+    public function test_la_configuracion_de_produccion_exige_https_y_cookie_segura(): void
+    {
+        $caddyfile = (string) file_get_contents(base_path('deploy/proxy/Caddyfile'));
+        $proxyEnv = $this->parseEnv(base_path('deploy/proxy/.env.example'));
+
+        $this->assertStringContainsString('tls {$CADDY_TLS:internal}', $caddyfile);
+        $this->assertStringContainsString('Strict-Transport-Security', $caddyfile);
+        $this->assertStringNotContainsString('http://caps.', $caddyfile);
+        $this->assertStringNotContainsString('http://hub.', $caddyfile);
+        $this->assertSame('internal', $proxyEnv['CADDY_TLS']);
+        $this->assertStringNotContainsString('http://', $proxyEnv['CAPS_DOMAIN']);
+        $this->assertStringNotContainsString('http://', $proxyEnv['HUB_DOMAIN']);
+    }
+
+    public function test_el_script_de_backup_exige_cifrado_aes256_y_permisos_restringidos(): void
+    {
+        $script = (string) file_get_contents(base_path('deploy/scripts/backup-db.sh'));
+
+        $this->assertStringContainsString('openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt', $script);
+        $this->assertStringContainsString('BACKUP_PASSPHRASE_FILE', $script);
+        $this->assertStringContainsString('BACKUP_PASSPHRASE', $script);
+        $this->assertStringContainsString('.sql.gz.enc', $script);
+        $this->assertStringContainsString('chmod 600', $script);
+    }
+
+    public function test_demo_seeder_aborta_en_produccion_sin_password_segura_propia(): void
+    {
+        $originalEnv = $this->app['env'];
+        $originalDemoPassword = getenv('CENTINELA_DEMO_PASSWORD');
+
+        try {
+            $this->app['env'] = 'production';
+            putenv('CENTINELA_DEMO_PASSWORD='.DemoSeeder::DEFAULT_DEV_PASSWORD);
+            config()->set('centinela.demo_password', DemoSeeder::DEFAULT_DEV_PASSWORD);
+
+            try {
+                (new DemoSeeder)->run();
+                $this->fail('DemoSeeder debía abortar en producción cuando CENTINELA_DEMO_PASSWORD coincide con la clave de ejemplo.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('H-02', $exception->getMessage());
+            }
+
+            putenv('CENTINELA_DEMO_PASSWORD=corta123');
+            config()->set('centinela.demo_password', 'corta123');
+
+            try {
+                (new DemoSeeder)->run();
+                $this->fail('DemoSeeder debía abortar en producción ante contraseña menor a 12 caracteres.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('12 caracteres', $exception->getMessage());
+            }
+
+            // Con contraseña segura y propia en producción, crea usuarios y exige cambio inicial
+            $strongPassword = 'CentinelaProd!2026#Formosa';
+            putenv("CENTINELA_DEMO_PASSWORD={$strongPassword}");
+            config()->set('centinela.demo_password', $strongPassword);
+
+            (new DemoSeeder)->run();
+
+            $this->assertSame(5, User::count());
+            foreach (User::all() as $seededUser) {
+                $this->assertTrue($seededUser->must_change_password, "El usuario {$seededUser->email} debe exigir cambio de contraseña inicial en producción.");
+                $this->assertTrue(Hash::check($strongPassword, (string) $seededUser->getRawOriginal('password')));
+            }
+        } finally {
+            $this->app['env'] = $originalEnv;
+            if ($originalDemoPassword === false) {
+                putenv('CENTINELA_DEMO_PASSWORD');
+            } else {
+                putenv("CENTINELA_DEMO_PASSWORD={$originalDemoPassword}");
+            }
+            config()->set('centinela.demo_password', null);
+        }
+    }
+
+    public function test_la_pantalla_de_admision_muestra_aviso_informativo_ley_25326_art_6(): void
+    {
+        $admission = User::factory()->admission()->create();
+
+        $this->actingAs($admission)
+            ->get('/pacientes/nuevo')
+            ->assertOk()
+            ->assertSee('Protección de datos personales (Ley N.º 25.326, art. 6)')
+            ->assertSee('secreto profesional (Ley N.º 26.529)')
+            ->assertSee('derechos de acceso, rectificación y actualización');
     }
 
     public function test_ningun_log_de_la_aplicacion_incluye_datos_identificatorios(): void

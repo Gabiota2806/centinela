@@ -9,7 +9,9 @@ use App\Exceptions\ImmutableModelException;
 use App\Models\Triage;
 use App\Models\TriageAuditLog;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -236,5 +238,41 @@ class TriageAuditLogImmutableTest extends TestCase
 
         $this->expectException(ImmutableModelException::class);
         $auditLog->update(['override_reason' => 'Motivo adulterado']);
+    }
+
+    /**
+     * Hallazgo H-11: verifica que el trigger PostgreSQL bloquee UPDATE y DELETE directos vía SQL
+     * incluso eludiendo el ORM Eloquent.
+     */
+    public function test_postgresql_trigger_blocks_direct_sql_update_and_delete_on_triage_audit_logs(): void
+    {
+        $auditLog = TriageAuditLog::factory()->create([
+            'original_priority' => TriagePriority::GREEN,
+            'overridden_priority' => TriagePriority::RED,
+            'override_reason' => 'Registro médico-legal protegido a nivel motor SQL.',
+        ]);
+
+        try {
+            DB::transaction(fn () => DB::table('triage_audit_logs')
+                ->where('id', $auditLog->id)
+                ->update(['override_reason' => 'Manipulación directa SQL']));
+            $this->fail('El trigger de PostgreSQL debía rechazar UPDATE directo en triage_audit_logs.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('inmutables', $exception->getMessage());
+        }
+
+        try {
+            DB::transaction(fn () => DB::table('triage_audit_logs')
+                ->where('id', $auditLog->id)
+                ->delete());
+            $this->fail('El trigger de PostgreSQL debía rechazar DELETE directo en triage_audit_logs.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('inmutables', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('triage_audit_logs', [
+            'id' => $auditLog->id,
+            'override_reason' => 'Registro médico-legal protegido a nivel motor SQL.',
+        ]);
     }
 }

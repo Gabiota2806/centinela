@@ -202,13 +202,16 @@ class FullSystemE2ETest extends TestCase
             ->call('save')
             ->assertHasErrors(['dni']);
 
-        // Visualización de ticket digital y búsqueda en padrón.
+        // Visualización de ticket digital anonimizado (H-10) y búsqueda en padrón.
         Livewire::actingAs($this->admission)
             ->test(PrintTicket::class)
             ->dispatch('triage-saved', triageId: $triage->id)
             ->assertSet('show', true)
             ->assertSee($ticketNumber)
-            ->assertSee('Ezequiel Benítez');
+            ->assertSee('E. B.')
+            ->assertSee('***111')
+            ->assertDontSee('Ezequiel Benítez')
+            ->assertDontSee('42888111');
 
         Livewire::actingAs($this->admission)
             ->test(PatientDirectory::class)

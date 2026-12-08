@@ -22,4 +22,8 @@ Route::prefix('v1')
         Route::get('/geo/neighborhoods', [GeoSpatialController::class, 'neighborhoods'])
             ->middleware('can:view-epidemiology')
             ->name('api.v1.geo.neighborhoods');
+
+        Route::get('/geo/health-centers', [GeoSpatialController::class, 'healthCenters'])
+            ->middleware('can:view-epidemiology')
+            ->name('api.v1.geo.health-centers');
     });

@@ -18,6 +18,12 @@ use Illuminate\Support\Str;
  * Construye exclusivamente la lista blanca de campos del contrato §4.1 de
  * docs/specs/00_contracts.md, excluyendo de forma irreversible todo dato
  * identificatorio (DNI, nombre, apellido, teléfono, domicilio y fecha de nacimiento).
+ *
+ * Endurecimiento Privacy by Design (Hallazgos H-06 y H-07):
+ * - `symptoms_summary` se construye estrictamente desde un catálogo cerrado de códigos
+ *   clínicos MTS e indicadores numéricos estructurados (jamás desde el texto libre `symptoms`).
+ * - `recorded_at` se trunca a granularidad de fecha (`00:00:00` hora local) y
+ *   `temperature_c` se redondea a intervalos de 0,5 °C para mitigar cuasi-identificadores.
  */
 class AnonymizerService
 {
@@ -35,6 +41,63 @@ class AnonymizerService
         'hipertension_cardiovascular',
         'otro_clinico',
     ];
+
+    /**
+     * Catálogo cerrado de códigos permitidos en `symptoms_summary` (Ley N.º 25.326 · H-06).
+     * Incluye únicamente discriminadores oficiales del motor Manchester (MTS) y banderas
+     * fisiológicas derivadas de signos vitales numéricos; excluye todo texto libre.
+     *
+     * @var list<string>
+     */
+    public const ALLOWED_SYMPTOM_CODES = [
+        // Discriminadores MTS — Nivel 1 (Rojo)
+        'airway_obstruction',
+        'airway_compromised',
+        'apnea',
+        'respiratory_arrest',
+        'undetectable_pulse',
+        'cardiac_arrest',
+        'severe_shock',
+        'convulsion_active',
+        // Discriminadores MTS — Nivel 2 (Naranja)
+        'severe_pain',
+        'acute_dyspnea',
+        'lethargy',
+        'altered_consciousness',
+        'shock',
+        // Discriminadores MTS — Nivel 3 (Amarillo)
+        'dengue_suspicion',
+        'headache',
+        'myalgia',
+        'dengue_symptoms',
+        'moderate_pain',
+        'uncontrolled_minor_hemorrhage',
+        'persistent_vomiting',
+        // Discriminadores MTS — Nivel 4 (Verde)
+        'mild_fever',
+        'mild_pain',
+        'mild_trauma',
+        'mild_vomiting',
+        'local_infection',
+        // Discriminadores MTS — Nivel 5 (Azul)
+        'routine_check',
+        'stitches_removal',
+        'administrative',
+        'chronic_stable',
+        // Indicadores estructurados derivados exclusivamente de signos vitales numéricos
+        'hiperpirexia',
+        'fiebre_alta',
+        'febricula',
+        'hipoxemia_critica',
+        'hipoxemia_moderada',
+        'desaturacion_leve',
+        'hipotension_severa',
+        'hipotension',
+        'taquipnea_severa',
+        'bradipnea_severa',
+    ];
+
+    public const DEFAULT_SYMPTOMS_SUMMARY = 'sin_discriminadores_registrados';
 
     private const CLINICAL_TEMP_MIN_C = 34.0;
 
@@ -83,9 +146,10 @@ class AnonymizerService
             'age_group' => $this->resolveAgeGroup($patient?->birth_date, $recordedMoment),
             'triage_priority' => $priority,
             'presumptive_diagnosis' => $this->normalizeDiagnosis($consultation->diagnosis),
-            'symptoms_summary' => $this->sanitizeSymptomsSummary($triage, $patient),
+            'symptoms_summary' => $this->sanitizeSymptomsSummary($triage),
             'temperature_c' => $this->normalizeTemperature($vitalSigns['temperature'] ?? null),
-            'recorded_at' => $recordedMoment->toIso8601String(),
+            // H-07: truncado a fecha local (00:00:00) para eliminar precisión horaria cuasi-identificatoria
+            'recorded_at' => $recordedMoment->startOfDay()->toIso8601String(),
         ];
     }
 
@@ -156,7 +220,7 @@ class AnonymizerService
     }
 
     /**
-     * Extrae y valida la temperatura corporal dentro del rango fisiológico [34.0, 43.0] °C.
+     * Extrae, valida en rango fisiológico [34.0, 43.0] °C y redondea la temperatura a 0,5 °C (H-07).
      */
     public function normalizeTemperature(mixed $rawTemperature): ?float
     {
@@ -164,86 +228,119 @@ class AnonymizerService
             return null;
         }
 
-        $temp = round((float) $rawTemperature, 1);
+        $raw = (float) $rawTemperature;
 
-        if ($temp < self::CLINICAL_TEMP_MIN_C || $temp > self::CLINICAL_TEMP_MAX_C) {
+        if ($raw < self::CLINICAL_TEMP_MIN_C || $raw > self::CLINICAL_TEMP_MAX_C) {
             return null;
         }
 
-        return $temp;
+        $rounded = round($raw * 2) / 2;
+
+        return max(self::CLINICAL_TEMP_MIN_C, min(self::CLINICAL_TEMP_MAX_C, $rounded));
     }
 
     /**
-     * Genera un resumen clínico sintético libre de datos identificatorios personales.
+     * Construye el resumen clínico sintético únicamente desde el catálogo cerrado (H-06).
+     * Jamás lee ni deriva tokens del campo de texto libre `triages.symptoms`.
      */
-    private function sanitizeSymptomsSummary(Triage $triage, ?Patient $patient): string
+    private function sanitizeSymptomsSummary(Triage $triage): string
     {
         $vitalSigns = is_array($triage->vital_signs) ? $triage->vital_signs : [];
-        $discriminators = $vitalSigns['discriminators'] ?? null;
+        $tokens = $this->extractAllowedDiscriminators($vitalSigns['discriminators'] ?? null);
 
-        if (is_array($discriminators) && $discriminators !== []) {
-            $tokens = [];
-            foreach ($discriminators as $item) {
-                if (! is_string($item)) {
-                    continue;
-                }
-                $slug = Str::slug($item, '_');
-                if ($slug !== '') {
-                    $tokens[] = $slug;
-                }
-            }
-
-            if ($tokens !== []) {
-                return Str::limit(implode('_', array_values(array_unique($tokens))), 120, '');
-            }
+        if ($tokens === []) {
+            $tokens = $this->deriveVitalSignFlags($vitalSigns);
         }
 
-        $rawText = (string) ($triage->symptoms ?? '');
-        $cleaned = $this->stripPatientIdentifiers($rawText, $patient);
-        $slugged = Str::slug($cleaned, '_');
-
-        if ($slugged === '') {
-            return 'sin_sintomas_registrados';
+        if ($tokens === []) {
+            return self::DEFAULT_SYMPTOMS_SUMMARY;
         }
 
-        return Str::limit($slugged, 120, '');
+        return Str::limit(implode('_', array_values(array_unique($tokens))), 120, '');
     }
 
     /**
-     * Elimina cualquier ocurrencia accidental de datos identificatorios del paciente en texto libre.
+     * Filtra los discriminadores contra la lista blanca estricta `ALLOWED_SYMPTOM_CODES`.
+     *
+     * @return list<string>
      */
-    private function stripPatientIdentifiers(string $text, ?Patient $patient): string
+    private function extractAllowedDiscriminators(mixed $rawDiscriminators): array
     {
-        $sanitized = Str::ascii(mb_strtolower($text));
+        if (! is_array($rawDiscriminators) || $rawDiscriminators === []) {
+            return [];
+        }
 
-        // Quitar secuencias numéricas largas (potenciales DNI, teléfonos o alturas de calle)
-        $sanitized = (string) preg_replace('/\b\d{5,}\b/', ' ', $sanitized);
+        $allowed = [];
 
-        if ($patient !== null) {
-            $piiFragments = array_filter([
-                $patient->dni,
-                $patient->first_name,
-                $patient->last_name,
-                $patient->phone,
-                $patient->address,
-            ], fn (?string $value): bool => $value !== null && trim($value) !== '');
+        foreach ($rawDiscriminators as $key => $value) {
+            $candidate = null;
 
-            foreach ($piiFragments as $fragment) {
-                $normalizedFragment = Str::ascii(mb_strtolower($fragment));
-                $words = preg_split('/[\s\W]+/', $normalizedFragment, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (is_int($key) && is_string($value)) {
+                $candidate = strtolower(trim($value));
+            } elseif (is_string($key) && (bool) $value) {
+                $candidate = strtolower(trim($key));
+            }
 
-                foreach ($words as $word) {
-                    if (strlen($word) < 3) {
-                        continue;
-                    }
-                    $sanitized = (string) preg_replace('/\b'.preg_quote($word, '/').'\b/', ' ', $sanitized);
+            if ($candidate !== null && in_array($candidate, self::ALLOWED_SYMPTOM_CODES, true)) {
+                $allowed[] = $candidate;
+            }
+        }
+
+        return $allowed;
+    }
+
+    /**
+     * Deriva indicadores del catálogo cerrado exclusivamente a partir de signos vitales numéricos.
+     *
+     * @param  array<string, mixed>  $vitalSigns
+     * @return list<string>
+     */
+    private function deriveVitalSignFlags(array $vitalSigns): array
+    {
+        $flags = [];
+
+        if (isset($vitalSigns['temperature']) && is_numeric($vitalSigns['temperature'])) {
+            $temp = (float) $vitalSigns['temperature'];
+            if ($temp >= self::CLINICAL_TEMP_MIN_C && $temp <= self::CLINICAL_TEMP_MAX_C) {
+                if ($temp >= 40.5) {
+                    $flags[] = 'hiperpirexia';
+                } elseif ($temp >= 38.5) {
+                    $flags[] = 'fiebre_alta';
+                } elseif ($temp >= 37.5) {
+                    $flags[] = 'febricula';
                 }
             }
         }
 
-        // Quitar prefijos administrativos comunes junto a identificadores
-        $sanitized = (string) preg_replace('/\b(dni|documento|tel|telefono|paciente)\b/', ' ', $sanitized);
+        if (isset($vitalSigns['spo2']) && is_numeric($vitalSigns['spo2'])) {
+            $spo2 = (int) $vitalSigns['spo2'];
+            if ($spo2 > 0 && $spo2 < 85) {
+                $flags[] = 'hipoxemia_critica';
+            } elseif ($spo2 >= 85 && $spo2 <= 92) {
+                $flags[] = 'hipoxemia_moderada';
+            } elseif ($spo2 >= 93 && $spo2 <= 94) {
+                $flags[] = 'desaturacion_leve';
+            }
+        }
 
-        return trim((string) preg_replace('/\s+/', ' ', $sanitized));
+        if (isset($vitalSigns['systolic_bp']) && is_numeric($vitalSigns['systolic_bp'])) {
+            $sbp = (int) $vitalSigns['systolic_bp'];
+            if ($sbp > 0 && $sbp < 70) {
+                $flags[] = 'hipotension_severa';
+            } elseif ($sbp >= 70 && $sbp < 90) {
+                $flags[] = 'hipotension';
+            }
+        }
+
+        if (isset($vitalSigns['respiratory_rate']) && is_numeric($vitalSigns['respiratory_rate'])) {
+            $rr = (int) $vitalSigns['respiratory_rate'];
+            if ($rr > 35) {
+                $flags[] = 'taquipnea_severa';
+            } elseif ($rr > 0 && $rr < 10) {
+                $flags[] = 'bradipnea_severa';
+            }
+        }
+
+        return $flags;
     }
 }
