@@ -534,6 +534,12 @@ export async function createCentinelaMap(container, options = {}) {
         void loadNeighborhoods();
     };
 
+    const onRealtimeEpidemiology = () => {
+        if (!state.destroyed) {
+            void loadNeighborhoods();
+        }
+    };
+
     const onToggleChoropleth = () => {
         if (!state.destroyed) {
             setChoroplethVisible(!state.choroplethVisible);
@@ -551,6 +557,7 @@ export async function createCentinelaMap(container, options = {}) {
     retryButton?.addEventListener('click', onRefresh);
     choroplethToggle?.addEventListener('click', onToggleChoropleth);
     heatmapToggle?.addEventListener('click', onToggleHeatmap);
+    globalThis.window?.addEventListener?.('centinela:epidemiology-updated', onRealtimeEpidemiology);
 
     const controller = {
         map,
@@ -588,6 +595,7 @@ export async function createCentinelaMap(container, options = {}) {
             retryButton?.removeEventListener('click', onRefresh);
             choroplethToggle?.removeEventListener('click', onToggleChoropleth);
             heatmapToggle?.removeEventListener('click', onToggleHeatmap);
+            globalThis.window?.removeEventListener?.('centinela:epidemiology-updated', onRealtimeEpidemiology);
             resizeObserver?.disconnect();
             removeChoroplethLayer();
             heatmapController?.destroy();

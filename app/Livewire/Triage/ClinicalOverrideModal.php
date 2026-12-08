@@ -6,6 +6,7 @@ namespace App\Livewire\Triage;
 
 use App\Enums\TriagePriority;
 use App\Models\Triage;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -94,6 +95,7 @@ class ClinicalOverrideModal extends Component
         );
 
         $this->dispatch('triage-overridden', triageId: $triage->id);
+        app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, 'overridden');
         $this->close();
     }
 

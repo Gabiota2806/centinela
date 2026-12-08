@@ -9,6 +9,7 @@ use App\Enums\TriageStatus;
 use App\Models\Patient;
 use App\Models\Triage;
 use App\Services\ManchesterTriageService;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -296,6 +297,7 @@ class EvaluatePatient extends Component
                 : "Triage #{$ticketNumber} de {$patientName} actualizado sin cambios en prioridad ({$newPriorityLabel} · Espera máxima: {$waitMinutes} min).";
 
             $this->dispatch('triage-updated', triageId: $triage->id);
+            app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, 'updated');
 
             return;
         }
@@ -376,6 +378,7 @@ class EvaluatePatient extends Component
         $this->savedMessage = "Triage registrado con éxito para {$patientName} en prioridad {$priority->label()} (Espera máxima: {$evaluation['target_wait_minutes']} min).";
 
         $this->dispatch('triage-saved', triageId: $triage->id);
+        app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, 'created');
     }
 
     public function showTicket(): void
@@ -434,6 +437,7 @@ class EvaluatePatient extends Component
 
     #[On('triage-updated')]
     #[On('patient-triaged')]
+    #[On('realtime-clinical-queue')]
     public function refreshTriageLists(): void
     {
         // Dispara re-renderizado reactivo de las pestañas "En espera" e "Historial".

@@ -37,13 +37,16 @@ class MedicalQueueRealtimeTest extends TestCase
         ]);
     }
 
-    public function test_la_cola_se_sincroniza_entre_terminales_cada_5_segundos(): void
+    public function test_la_cola_se_sincroniza_en_tiempo_real_con_reverb_y_respaldo_polling(): void
     {
         $html = Livewire::actingAs(User::factory()->doctor()->create())
             ->test(MedicalQueue::class)
             ->html();
 
-        $this->assertStringContainsString('wire:poll.5s', $html);
+        $this->assertStringContainsString('data-centinela-ws-channel="caps.clinical-queue"', $html);
+        $this->assertStringContainsString('data-centinela-ws-visibility="private"', $html);
+        $this->assertStringContainsString('data-centinela-ws-livewire-event="realtime-clinical-queue"', $html);
+        $this->assertStringContainsString('wire:poll.30s="refreshQueue"', $html);
     }
 
     public function test_un_override_reordena_la_cola_sin_recargar(): void
