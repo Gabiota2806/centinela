@@ -8,6 +8,7 @@ use App\Events\HighEpidemiologicalRiskDetected;
 use App\Exceptions\PredictiveRiskException;
 use App\Models\Neighborhood;
 use App\Services\Analytics\PredictiveRiskClient;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -140,6 +141,10 @@ class SyncNeighborhoodRiskCommand extends Command
                 'model_version' => $alert['model_version'],
                 'predicted_at' => $alert['predicted_at']->toIso8601String(),
             ]);
+        }
+
+        if ($updatedCount > 0) {
+            app(RealtimeBroadcaster::class)->epidemiologyUpdated('risk_sync');
         }
 
         $this->info(sprintf(

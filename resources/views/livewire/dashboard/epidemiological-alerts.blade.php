@@ -12,7 +12,15 @@
     ];
 @endphp
 
-<section wire:poll.60s aria-labelledby="alerts-title" class="space-y-4">
+<section
+    wire:poll.60s="refreshEpidemiology"
+    data-centinela-ws-channel="caps.epidemiology"
+    data-centinela-ws-visibility="private"
+    data-centinela-ws-event=".epidemiology.updated"
+    data-centinela-ws-livewire-event="realtime-epidemiology"
+    aria-labelledby="alerts-title"
+    class="space-y-4"
+>
     <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
             <h2 id="alerts-title" class="text-lg font-extrabold text-ink">Alertas epidemiológicas</h2>

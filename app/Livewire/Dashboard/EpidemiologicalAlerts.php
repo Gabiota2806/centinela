@@ -8,6 +8,7 @@ use App\Enums\RiskLevel;
 use App\Services\Epidemiology\NeighborhoodRisk;
 use App\Services\Epidemiology\NeighborhoodRiskSummary;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -21,6 +22,12 @@ use Livewire\Component;
 class EpidemiologicalAlerts extends Component
 {
     public function mount(): void
+    {
+        $this->authorize('view-epidemiology');
+    }
+
+    #[On('realtime-epidemiology')]
+    public function refreshEpidemiology(): void
     {
         $this->authorize('view-epidemiology');
     }

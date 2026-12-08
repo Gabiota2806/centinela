@@ -11,6 +11,7 @@ use App\Models\Neighborhood;
 use App\Models\Patient;
 use App\Models\Triage;
 use App\Services\ManchesterTriageService;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -439,6 +440,7 @@ class CreatePatient extends Component
         $this->clear();
 
         $this->dispatch('triage-saved', triageId: $triage->id);
+        app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, 'created');
     }
 
     /**

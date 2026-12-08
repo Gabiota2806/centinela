@@ -11,6 +11,7 @@ use App\Events\ConsultationCompleted;
 use App\Livewire\Triage\PrintTicket;
 use App\Models\Triage;
 use App\Services\ManchesterTriageService;
+use App\Services\Realtime\RealtimeBroadcaster;
 use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +124,10 @@ class ConsultationRoom extends Component
 
             return;
         }
+
+        $broadcaster = app(RealtimeBroadcaster::class);
+        $broadcaster->clinicalQueueUpdated($this->triage, 'completed');
+        $broadcaster->epidemiologyUpdated('consultation');
 
         $diagnosis = PresumptiveDiagnosis::from($validated['diagnosis']);
         session()->flash('queue-notice', sprintf(

@@ -11,6 +11,10 @@
 
 <section
     data-centinela-map
+    data-centinela-ws-channel="caps.epidemiology"
+    data-centinela-ws-visibility="private"
+    data-centinela-ws-event=".epidemiology.updated"
+    data-centinela-ws-window-event="centinela:epidemiology-updated"
     data-endpoint="{{ $endpoint }}"
     data-center-lat="{{ $centerLat }}"
     data-center-lng="{{ $centerLng }}"

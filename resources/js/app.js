@@ -1,6 +1,7 @@
 // Livewire 4 gestiona e inicializa Alpine.js automáticamente mediante @livewireScripts.
 
 let mapModulePromise = null;
+let realtimeModulePromise = null;
 
 async function bootCentinelaLeafletMaps() {
     if (typeof document === 'undefined' || !document.querySelector('[data-centinela-map]')) {
@@ -19,6 +20,28 @@ async function teardownCentinelaLeafletMaps() {
 
     const { destroyAllLeafletMaps } = await mapModulePromise;
     destroyAllLeafletMaps();
+}
+
+async function bootCentinelaRealtime() {
+    if (
+        typeof document === 'undefined'
+        || (!document.querySelector('[data-centinela-ws-channel]') && !document.querySelector('[data-waiting-room-sound-toggle]'))
+    ) {
+        return;
+    }
+
+    realtimeModulePromise ??= import('./centinela-ws.js');
+    const { initRealtimeSubscriptions } = await realtimeModulePromise;
+    initRealtimeSubscriptions(document);
+}
+
+async function teardownCentinelaRealtime() {
+    if (!realtimeModulePromise) {
+        return;
+    }
+
+    const { destroyRealtimeSubscriptions } = await realtimeModulePromise;
+    destroyRealtimeSubscriptions();
 }
 
 function bindPasswordVisibilityToggles() {
@@ -128,18 +151,22 @@ if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             void bootCentinelaLeafletMaps();
+            void bootCentinelaRealtime();
             void bootRateLimitWebSocket();
         });
     } else {
         void bootCentinelaLeafletMaps();
+        void bootCentinelaRealtime();
         void bootRateLimitWebSocket();
     }
 
     document.addEventListener('livewire:navigating', () => {
         void teardownCentinelaLeafletMaps();
+        void teardownCentinelaRealtime();
     });
 
     document.addEventListener('livewire:navigated', () => {
         void bootCentinelaLeafletMaps();
+        void bootCentinelaRealtime();
     });
 }
