@@ -1,11 +1,16 @@
 # 🗄️ Diccionario de Base de Datos y Diagrama Entidad-Relación
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Incorporación de `health_centers` (`17` CAPS con `GIST`), columnas `2FA`/`baja lógica` en `users`, `uq_triages_one_active_per_patient`, trigger inmutable `triage_audit_logs`, `password_reset_tokens` y `113` barrios |
+| **`v1.0.0`** | 2026-11-25 | Enrique M. González | Esquema inicial Sprints 2–7 (9 entidades de dominio y aislamiento `centinela_hub`) |
+
 **Motor:** PostgreSQL 18 + PostGIS 3.7 (`postgis/postgis:18-3.7`)  
-**Esquema Principal (Nodo Edge - CAPS):** `centinela`  
+**Esquema Principal (Nodo Edge - CAPS):** `centinela` (**18 tablas** y **41 índices** activos)  
 **Base de Datos Aislada (Hub Analítico):** `centinela_hub` (esquema `hub`, rol `hub_user` sin permiso `CONNECT` sobre `centinela` — Ley N° 25.326)  
 **SRID Espacial:** 4326 (WGS 84 - Coordenadas Geográficas)  
 **Convención de Nombres:** snake_case en plural para tablas, singular para claves foráneas.  
-**Última actualización:** 2026-11-25 (incluye migración base de contratos Sprints 4–7).
+**Última actualización:** 2026-12-08 (`v1.1.0` — incluye migraciones de PRs `#36`, `#38` y `#40`).
 
 ---
 
@@ -19,6 +24,7 @@ erDiagram
     USERS ||--o{ EPIDEMIOLOGY_SETTINGS : "configura (updated_by)"
 
     NEIGHBORHOODS ||--o{ PATIENTS : "reside_en (neighborhood_id)"
+    NEIGHBORHOODS ||--o{ HEALTH_CENTERS : "ubica_caps (neighborhood_id)"
 
     PATIENTS ||--o{ TRIAGES : "recibe (patient_id)"
 
@@ -31,21 +37,39 @@ erDiagram
         bigint id PK
         string name
         string email UK
-        string role "admission, triage_nurse, doctor, director"
+        string role "admission, triage_nurse, doctor, director, admin"
         timestamp email_verified_at
         string password
         string remember_token
+        timestamp deactivated_at "Baja logica INDEX (H-04)"
+        boolean must_change_password "Cambio forzado inicial (H-02)"
+        text two_factor_secret "Secreto TOTP cifrado"
+        text two_factor_recovery_codes "Codigos recuperacion cifrados"
+        timestamp two_factor_confirmed_at "2FA activo"
         timestamp created_at
         timestamp updated_at
     }
 
     NEIGHBORHOODS {
         bigint id PK
-        string name "Nombre oficial del barrio"
+        string name "Nombre oficial del barrio (113)"
         geometry geometry "Polygon/MultiPolygon SRID 4326 (GIST)"
         string risk_level "normal, low, moderate, high"
         decimal risk_score "Probabilidad ML 0.0000-1.0000"
         timestamp risk_updated_at "Última sincronización ML"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    HEALTH_CENTERS {
+        bigint id PK
+        string code UK "Codigo CAPS (ej. CAPS-CODDA-01)"
+        string name "Nombre oficial del CAPS (17)"
+        string address "Domicilio"
+        bigint neighborhood_id FK "neighborhoods.id (SET NULL)"
+        decimal latitude "Latitud WGS84"
+        decimal longitude "Longitud WGS84"
+        geometry location "Point SRID 4326 (GIST)"
         timestamp created_at
         timestamp updated_at
     }
@@ -67,7 +91,7 @@ erDiagram
 
     TRIAGES {
         bigint id PK
-        bigint patient_id FK "patients.id (CASCADE)"
+        bigint patient_id FK "patients.id (CASCADE + uq_triages_one_active_per_patient)"
         bigint user_id FK "users.id"
         text symptoms "Motivo y signos clínicos"
         jsonb vital_signs "temp, bp_systolic, bp_diastolic, hr, rr, spo2"
@@ -82,8 +106,8 @@ erDiagram
 
     TRIAGE_AUDIT_LOGS {
         bigint id PK
-        bigint triage_id FK "triages.id (CASCADE)"
-        bigint user_id FK "users.id"
+        bigint triage_id FK "triages.id (RESTRICT + trigger inmutable H-11)"
+        bigint user_id FK "users.id (RESTRICT)"
         string original_priority "Prioridad calculada"
         string overridden_priority "Prioridad reclasificada"
         text override_reason "Fundamentación clínica obligatoria"
@@ -148,19 +172,59 @@ erDiagram
 
 ## 2. Diccionario Detallado de Tablas
 
+### 2.0. `users`
+Personal autorizado del nodo local CAPS (5 roles RBAC, autenticación 2FA TOTP RFC 6238 obligatoria y baja lógica sin pérdida de trazabilidad clínica).
+
+| Columna | Tipo de Dato | Nulo | Default | Restricciones / Índices | Descripción |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `BIGSERIAL` | No | Auto | **PK** | Identificador único del profesional/operador. |
+| `name` | `VARCHAR(255)` | No | - | - | Nombre completo del agente del CAPS. |
+| `email` | `VARCHAR(255)` | No | - | **UNIQUE** | Correo electrónico de acceso. |
+| `role` | `VARCHAR(255)` | No | `'admission'` | - | Rol (`admission`, `triage_nurse`, `doctor`, `director`, `admin`). |
+| `email_verified_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de verificación de correo. |
+| `password` | `VARCHAR(255)` | No | - | - | Contraseña hasheada con Bcrypt (`BCRYPT_ROUNDS=12`). |
+| `remember_token` | `VARCHAR(100)` | Sí | `NULL` | - | Token de sesión persistente. |
+| `deactivated_at` | `TIMESTAMP` | Sí | `NULL` | **INDEX** (`users_deactivated_at_index`) | Marca de baja lógica (`H-04` sin borrado físico). |
+| `must_change_password` | `BOOLEAN` | No | `false` | - | Obliga cambio inicial de clave (`H-02` en producción/altas). |
+| `two_factor_secret` | `TEXT` | Sí | `NULL` | Cifrado | Semilla TOTP RFC 6238 cifrada con `APP_KEY`. |
+| `two_factor_recovery_codes` | `TEXT` | Sí | `NULL` | Cifrado | Códigos de recuperación de un solo uso cifrados. |
+| `two_factor_confirmed_at` | `TIMESTAMP` | Sí | `NULL` | - | Fecha de confirmación inicial de 2FA TOTP. |
+| `created_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de creación. |
+| `updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de última modificación. |
+
+---
+
 ### 2.1. `neighborhoods`
 Barrios de Formosa Capital con delimitación poligonal espacial e indicador de riesgo epidemiológico.
 
 | Columna | Tipo de Dato | Nulo | Default | Restricciones / Índices | Descripción |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `id` | `BIGSERIAL` | No | Auto | **PK** | Identificador único del barrio. |
-| `name` | `VARCHAR(255)` | No | - | - | Nombre oficial del barrio (105 barrios sembrados). |
+| `name` | `VARCHAR(255)` | No | - | - | Nombre oficial del barrio (**113 barrios oficiales sembrados**). |
 | `geometry` | `GEOMETRY(GEOMETRY, 4326)` | No | - | **GIST** (`spatialIndex`) | Polígono o multipolígono georreferenciado en WGS 84. |
 | `risk_level` | `VARCHAR(255)` | No | `'normal'` | - | Nivel de riesgo epidemiológico (`normal`, `low`, `moderate`, `high`). |
 | `risk_score` | `DECIMAL(5,4)` | Sí | `NULL` | - | Probabilidad continua de riesgo alto emitida por el modelo ML (`0.0000`–`1.0000`). |
 | `risk_updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de última sincronización de riesgo con el Hub Analítico. |
 | `created_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de tiempo de inserción. |
 | `updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de tiempo de última modificación. |
+
+---
+
+### 2.1b. `health_centers`
+Catálogo georreferenciado de **17 Centros de Atención Primaria de la Salud (CAPS)** de Formosa Capital con geometría puntual PostGIS (`SRID 4326`).
+
+| Columna | Tipo de Dato | Nulo | Default | Restricciones / Índices | Descripción |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `id` | `BIGSERIAL` | No | Auto | **PK** | Identificador único del CAPS. |
+| `code` | `VARCHAR(50)` | No | - | **UNIQUE** (`health_centers_code_unique`) | Código institucional (ej. `CAPS-CODDA-01`, `CAPS-SMIGUEL-01`). |
+| `name` | `VARCHAR(160)` | No | - | - | Nombre oficial del centro de salud. |
+| `address` | `VARCHAR(255)` | Sí | `NULL` | - | Dirección o intersección de referencia. |
+| `neighborhood_id` | `BIGINT` | Sí | `NULL` | **FK** ➔ `neighborhoods.id` (SET NULL) | Barrio donde se ubica el CAPS. |
+| `latitude` | `DECIMAL(9,6)` | No | - | - | Latitud geográfica WGS 84. |
+| `longitude` | `DECIMAL(9,6)` | No | - | - | Longitud geográfica WGS 84. |
+| `location` | `GEOMETRY(Point, 4326)` | Sí | `NULL` | **GIST** (`health_centers_location_spatialindex`) | Punto espacial PostGIS para renderizado en mapa. |
+| `created_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de creación. |
+| `updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de última actualización. |
 
 ---
 
@@ -198,19 +262,19 @@ Evaluaciones clínicas de admisión y categorización bajo el Sistema Manchester
 | `final_priority` | `VARCHAR(20)` | No | - | **INDEX** | Prioridad definitiva tras confirmación o Clinical Override. |
 | `is_override` | `BOOLEAN` | No | `false` | - | Indicador de reclasificación clínica manual. |
 | `target_wait_minutes` | `INTEGER` | No | `120` | - | Tiempo máximo de espera en minutos (0, 10, 60, 120, 240). |
-| `status` | `VARCHAR(30)` | No | `'pending_consultation'` | **INDEX**, **COMPOSITE** (`idx_triages_active_queue` sobre `status, final_priority, created_at`) | Estado del flujo: `pending_consultation`, `called`, `in_consultation`, `completed`, `cancelled`. |
+| `status` | `VARCHAR(30)` | No | `'pending_consultation'` | **INDEX**, **COMPOSITE** (`idx_triages_active_queue` sobre `status, final_priority, created_at`), **UNIQUE PARTIAL** (`uq_triages_one_active_per_patient` sobre `patient_id WHERE status IN ('pending_consultation','called','in_consultation')`) | Estado del flujo: `pending_consultation`, `called`, `in_consultation`, `completed`, `cancelled`. |
 | `created_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de tiempo de ingreso. |
 | `updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de tiempo de actualización de estado. |
 
 ---
 
 ### 2.4. `triage_audit_logs`
-Bitácora inmutable de auditoría para decisiones clínicas de *Clinical Override*.
+Bitácora inmutable de auditoría para decisiones clínicas de *Clinical Override* (protegida en Eloquent y en PostgreSQL mediante trigger `trg_triage_audit_logs_immutable` ante `UPDATE`/`DELETE`, hallazgo `H-11`).
 
 | Columna | Tipo de Dato | Nulo | Default | Restricciones / Índices | Descripción |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | `id` | `BIGSERIAL` | No | Auto | **PK** | Identificador del registro inmutable de auditoría. |
-| `triage_id` | `BIGINT` | No | - | **FK** ➔ `triages.id` (CASCADE) | Triage intervenido con override. |
+| `triage_id` | `BIGINT` | No | - | **FK** ➔ `triages.id` (RESTRICT), **INDEX** | Triage intervenido con override (prohíbe borrado en cascada). |
 | `user_id` | `BIGINT` | No | - | **FK** ➔ `users.id` (RESTRICT) | Profesional médico que fundamentó la reclasificación. |
 | `original_priority` | `VARCHAR(20)` | No | - | - | Nivel de prioridad calculado previamente por algoritmo. |
 | `overridden_priority` | `VARCHAR(20)` | No | - | - | Nuevo nivel de prioridad asignado por criterio médico. |
@@ -289,6 +353,11 @@ Cola persistente del patrón *Outbox* para garantizar transmisión asíncrona, i
 | `sent_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de tiempo de confirmación `201/202` del Hub. |
 | `created_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de encolado inicial. |
 | `updated_at` | `TIMESTAMP` | Sí | `NULL` | - | Marca de última actualización de intento/estado. |
+
+---
+
+### 2.9. Tablas Auxiliares de Plataforma (8 tablas)
+Completando las **18 tablas** y **41 índices** del esquema `centinela`, Laravel mantiene: `password_reset_tokens` (recuperación de clave por SMTP manteniendo 2FA obligatorio), `sessions` (sesión cifrada de 8 horas), `jobs`, `job_batches`, `failed_jobs`, `cache`, `cache_locks` y `migrations`.
 
 ---
 

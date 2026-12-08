@@ -1,12 +1,17 @@
 # Auditoría de Protección de Datos Personales — Ley N° 25.326 y Privacy by Design
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Cierre técnico verificado sobre release `v1.1.0` (`main` desplegado en VPS con HTTPS Let's Encrypt, SMTP `smtps:465` y backups AES-256 activos) |
+| **`v1.0.0`** | 2026-11-28 | Valeria Budiño | Auditoría inicial Ley N.º 25.326 y *Privacy by Design* (`C-01`–`C-15`, hallazgos `H-01`–`H-13`) |
+
 | Campo | Valor |
 | :--- | :--- |
 | **Sistema** | Centinela — Triage Digital y Alerta Temprana Epidemiológica para CAPS |
-| **Versión auditada** | Rama `develop` actualizada al 07/12/2026 (incluye gestión de personal con 5 roles, 2FA TOTP RFC 6238 obligatorio, WebSockets Reverb y `/sala-de-espera` con 0 PII, telemetría anonimizada de catálogo cerrado y cierre técnico de hallazgos) |
+| **Versión auditada** | Release `v1.1.0` en `main` (`08/12/2026`, incluye PRs `#36`–`#40` y despliegue productivo en VPS DonWeb bajo `https://caps.centinelafsa.site` y `https://hub.centinelafsa.site`: 5 roles con `/personal`, 2FA TOTP RFC 6238 obligatorio, WebSockets Reverb y `/sala-de-espera` con 0 PII, telemetría de catálogo cerrado y cierre técnico completo de hallazgos) |
 | **Tipo de auditoría** | Técnica (código, configuración y despliegue). **No constituye dictamen jurídico**: la interpretación legal debe validarla la asesoría letrada de la autoridad sanitaria |
-| **Responsable** | Valeria Budiño (auditoría base 28/11/2026) · Cierre técnico de remediaciones por el equipo de desarrollo (07/12/2026) |
-| **Fecha** | 07/12/2026 (revisión original: 28/11/2026) |
+| **Responsable** | Valeria Budiño (auditoría base `v1.0.0`, 28/11/2026) · Cierre técnico y verificación productiva por el equipo de desarrollo (`v1.1.0`, 07–08/12/2026) |
+| **Fecha** | 08/12/2026 (revisión original: 28/11/2026) |
 
 ---
 

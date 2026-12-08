@@ -1,5 +1,10 @@
 # Playbook de Despliegue — Centinela (VM Ubuntu → VPS de Producción)
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Antonio Gabriel Pineda | Autodetección de puerto SSH (`5681`), DNS híbrido Cloudflare (`Solo DNS` vs Redirect 301), SMTP `smtps:465`, `UVICORN_WORKERS=1` y validación real de los 9 contenedores en DonWeb (`centinelafsa.site`) |
+| **`v1.0.0`** | 2026-12-02 | Antonio Gabriel Pineda | Topología aislada inicial `deploy/{caps,hub,proxy,scripts}` con Caddy 2 y backups |
+
 Esta guía documenta cómo levantar la arquitectura completa de **Centinela** usando Docker Compose con **aislamiento físico y lógico** entre el **Nodo CAPS** (Laravel + PostGIS) y el **Hub Analítico** (FastAPI + PostGIS) según **Ley N° 25.326**.
 
 ---
@@ -164,3 +169,14 @@ Cuando el Nodo CAPS pase a un servidor local en el centro de salud y el Hub qued
    ```bash
    ./deploy/scripts/deploy.sh --mode caps
    ```
+
+---
+
+## 8. Caso de Producción Verificado (DonWeb + Cloudflare + Hostinger Mail)
+
+La configuración productiva de referencia de Centinela (`v1.1.0`) corre en una VPS **DonWeb Cloud Server** (`Ubuntu 24.04.5 LTS Mínima`, `2 vCPU / 2 GB RAM / 24 GB SSD` + **`SWAP_SIZE_GB=3`**) con acceso SSH endurecido por clave **Ed25519** en puerto **`5681`**:
+
+- **DNS híbrido en Cloudflare:** `caps.<dominio>` y `hub.<dominio>` en **Solo DNS (nube gris)** para emisión TLS directa con Let's Encrypt en Caddy 2 y soporte nativo de WebSockets `wss://`; dominio raíz `@` y `www` en **Proxied** con SSL **Full** y *Redirect Rule 301* dinámica hacia `https://caps.<dominio>`.
+- **Capacidad del Hub en 2 GB RAM:** fijar `UVICORN_WORKERS=1` en `deploy/hub/.env` (los 9 contenedores de proxy + CAPS + Hub operan simultáneamente en **`~487 MiB` de RAM combinada**).
+- **Correo SMTP (recuperación de contraseña):** configurar `MAIL_MAILER=smtp`, `MAIL_SCHEME=smtps`, `MAIL_PORT=465` (SSL implícito, p. ej. `smtp.hostinger.com`) y `MAIL_FROM_ADDRESS`.
+- **Mantenimiento automático (`H-08`):** `caps_scheduler` ejecuta diariamente `telemetry:prune-sent --days=30` a las `03:30` hora local sin alterar eventos `pending` o `failed`.

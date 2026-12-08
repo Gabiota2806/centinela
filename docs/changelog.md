@@ -1,11 +1,40 @@
 # 📝 Registro de Cambios (Changelog) - Centinela
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Cierre de releases `[1.0.0]` (`3900545`) y `[1.1.0]` (`PR #36`–`#40`, fixes VPS `870d3e1`/`2c53325`, `Centinela Docs`) |
+| **`v1.0.0`** | 2026-12-02 | Equipo Centinela | Registro acumulado de Sprints 1 a 8 (`PR #1`–`#35`) bajo formato *Keep a Changelog* |
+
 Todas las modificaciones notables a este proyecto serán documentadas en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
 ## [Unreleased]
+
+*(Sin cambios pendientes respecto de `v1.1.0`.)*
+
+---
+
+## [1.1.0] - 2026-12-08
+
+### Added
+- **Portal de documentación versionada (`Centinela Docs` — `#10`):** índice maestro en `docs/README.md`, tablas `Control de versiones` al inicio de todos los documentos principales, cobertura automatizada ampliada en `tests/Feature/Docs/DocumentationIntegrityTest.php` y etiquetas anotadas SemVer (`v1.0.0` y `v1.1.0`) con *GitHub Releases*.
+- **Mejoras pre-defensa PR `#36` (`3a7ef90`):** unicidad atómica de triage activo por paciente (`uq_triages_one_active_per_patient` + `lockForUpdate`), eliminación de `welcome.blade.php` (raíz redirige según sesión/login), componente reactivo `HubConnectionStatus`, menú lateral en 3 modos (`expandido`, `colapsado`, `inteligente`) y pack completo de favicons + títulos dinámicos.
+- **Localización integral y 429 reactivo PR `#37` (`a755fa8`):** rutas públicas/autenticadas 100 % en español con redirecciones HTTP `301` desde rutas heredadas, control de visibilidad de contraseña, mensajes traducidos y desbloqueo automático en tiempo real en vista `429` vía Laravel Reverb (`RateLimitUnlocked` + `BroadcastRateLimitUnlockedJob` + `resources/js/rate-limit-ws.js`).
+- **5.º rol, gestión `/personal` y 2FA obligatorio PR `#38` (`c9b2a8d`):** nuevo rol exclusivo `Administrador del Sistema` (`UserRole::ADMIN` en `/personal`, `App\Livewire\Admin\UserManagement`) con alta de cuentas con contraseña temporal forzada (`/cambiar-contrasena`, `EnsurePasswordChanged`), edición de rol, restablecimiento de clave/2FA y baja lógica (`users.deactivated_at` + `EnsureUserIsActive`); **2FA TOTP RFC 6238 obligatorio en los 5 roles** con generación SVG local offline (`TotpService`, `TwoFactorSetupController`, `TwoFactorChallengeController`) y códigos de recuperación cifrados; cierre de hallazgo `H-04` (`/perfil` → `404`); sesión de guardia de 8 h (`480 min`); recuperación por correo (`PasswordResetLinkController` / `NewPasswordController`) disponible para todo rol activo preservando 2FA obligatorio.
+- **WebSockets Reverb y Sala de Espera pública sin PII PR `#39` (`1c47dd9`):** difusión sin PII en canales `caps.waiting-room`, `caps.clinical-queue` y `caps.epidemiology` (`ClinicalQueueUpdated`, `EpidemiologyDashboardUpdated`, `RealtimeBroadcaster`, `resources/js/centinela-ws.js`) con degradación limpia *Offline-First*, más vista pública `GET /sala-de-espera` (`WaitingRoomDisplay` + `KioskLayout`) sin login ni acceso a `patients` con espera dinámica y aviso sonoro offline vía Web Audio API.
+- **Cierre técnico Ley N.º 25.326 y capa geoespacial de 17 CAPS PR `#40` (`b3b9438`):** remediación técnica completa de `H-02`, `H-03`, `H-05`, `H-06`, `H-07`, `H-08` técnico (`telemetry:prune-sent --days=30` a las `03:30`), `H-09` técnico (aviso art. 6 en admisión), `H-10` (ticket con iniciales + últimos 3 dígitos `***DNI`), `H-11` (`restrictOnDelete` + trigger PostgreSQL `trg_triage_audit_logs_immutable`) y `H-13` compensado con 2FA obligatorio; más modelo `HealthCenter`, migración `health_centers` con `Point(4326)` + índice `GIST`, `HealthCenterSeeder` (`17` CAPS reales de Formosa Capital), `GET /api/v1/geo/health-centers` y capa Leaflet (`resources/js/health-centers.js`) con halo pulsante en el nodo local.
+- **Despliegue productivo DonWeb + Cloudflare + SMTP (`870d3e1`, `2c53325`, `a50b785`):** autodetección de puerto SSH no estándar (`5681`) en `deploy/scripts/bootstrap-ubuntu.sh`, corrección de empaquetado `backend_analytics/` y `HUB_DATABASE_URL` en `deploy/hub/`, despliegue productivo de 9 contenedores bajo `https://caps.centinelafsa.site` y `https://hub.centinelafsa.site` con Let's Encrypt (Caddy 2), Cloudflare DNS híbrido, respaldos diarios cifrados AES-256-CBC y SMTP TLS (`smtp.hostinger.com:465`, `MAIL_SCHEME=smtps`).
+
+### Changed
+- Actualización de `laravel/framework` (`13.38.0` → `13.45.0`), `symfony/*` (`7.4.x` → `8.2.0`) y `laravel/reverb` (`v1.14.0`): **`composer audit` = 0 avisos**.
+- Suite consolidada ampliada a **759 pruebas en verde** (`670` PHPUnit / `4.349` aserciones, `199` Pint PASS, `57` `pytest`, `32` Node `node --test`).
+
+---
+
+## [1.0.0] - 2026-12-02
+
 ### Added
 - `CEN-66`, `CEN-68` (PR #33): Suite integral E2E `tests/Feature/FullSystemE2ETest.php` cubriendo el flujo completo multi-rol (Admisión ➔ Triage/Override ➔ Cola Médica ➔ Consultorio ➔ Outbox ➔ Clima/Hub ➔ API PostGIS ➔ Alertas/Mapa), contingencia *Offline-First*, ausencia/re-admisión, derivación `referred_sipec` y frontera RBAC/OWASP; unificación del router predictivo en `backend_analytics/main.py` (`backend_analytics/tests/test_hub_unified_app.py`); seeder determinístico e idempotente sin Faker `database/seeders/DemoScenarioSeeder.php` (`tests/Feature/Seeders/DemoScenarioSeederTest.php`) y guion cronometrado de defensa presencial en `docs/defense/demo_script.md`.
 - `CEN-53`, `CEN-70`, `CEN-71` (PR #32): Auditoría de Protección de Datos Personales Ley N° 25.326 y *Privacy by Design* (`docs/compliance/ley_25326_audit.md`, `tests/Feature/Compliance/PersonalDataProtectionTest.php`), Manual de Usuario y Guía Operativa ilustrada para personal de CAPS (`docs/manuals/manual_operativo_caps.md` con 18 capturas y `tests/Feature/Docs/DocumentationIntegrityTest.php`) e Informe Técnico Final del TIF bajo normas APA (`docs/thesis/informe_final_tfi.md`).

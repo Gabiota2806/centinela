@@ -15,7 +15,44 @@ use Tests\TestCase;
  */
 class DocumentationIntegrityTest extends TestCase
 {
-    private const DIRECTORIOS = ['docs/compliance', 'docs/manuals', 'docs/thesis'];
+    private const DIRECTORIOS = [
+        'docs/compliance',
+        'docs/manuals',
+        'docs/thesis',
+        'docs/security',
+        'docs/sustainability',
+        'docs/deploy',
+        'docs/defense',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const ARCHIVOS_RAIZ_DOCS = [
+        'docs/README.md',
+        'docs/database_dictionary.md',
+        'docs/changelog.md',
+        'docs/specs/global_spec.md',
+        'docs/specs/auth/spec.md',
+        'docs/specs/pacientes/spec.md',
+        'docs/specs/triage/spec.md',
+        'docs/specs/geo/spec.md',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const DOCUMENTOS_VERSIONADOS = [
+        'docs/manuals/manual_operativo_caps.md',
+        'docs/thesis/informe_final_tfi.md',
+        'docs/compliance/ley_25326_audit.md',
+        'docs/security/owasp_audit.md',
+        'docs/sustainability/green_software_report.md',
+        'docs/database_dictionary.md',
+        'docs/deploy/vps_playbook.md',
+        'docs/defense/demo_script.md',
+        'docs/changelog.md',
+    ];
 
     /**
      * @return array<string, array{string}>
@@ -23,6 +60,13 @@ class DocumentationIntegrityTest extends TestCase
     public static function documentos(): array
     {
         $casos = [];
+
+        foreach (self::ARCHIVOS_RAIZ_DOCS as $archivoRaiz) {
+            $ruta = dirname(__DIR__, 3).'/'.$archivoRaiz;
+            if (is_file($ruta)) {
+                $casos[$archivoRaiz] = [$ruta];
+            }
+        }
 
         foreach (self::DIRECTORIOS as $directorio) {
             $ruta = dirname(__DIR__, 3).'/'.$directorio;
@@ -113,6 +157,35 @@ class DocumentationIntegrityTest extends TestCase
 
         foreach ($capturas as $captura) {
             $this->assertContains('img/'.$captura->getFilename(), $referenciadas, "La captura {$captura->getFilename()} no se usa en el manual");
+        }
+    }
+
+    public function test_existe_el_portal_centinela_docs_con_versiones_y_enlaces_validos(): void
+    {
+        $portalRuta = base_path('docs/README.md');
+        $this->assertFileExists($portalRuta);
+
+        $contenido = (string) file_get_contents($portalRuta);
+        $this->assertStringContainsString('Centinela Docs', $contenido);
+        $this->assertStringContainsString('v1.0.0', $contenido);
+        $this->assertStringContainsString('v1.1.0', $contenido);
+        $this->assertStringContainsString('thesis/informe_final_tfi.md', $contenido);
+        $this->assertStringContainsString('manuals/manual_operativo_caps.md', $contenido);
+        $this->assertStringContainsString('compliance/ley_25326_audit.md', $contenido);
+    }
+
+    public function test_los_documentos_principales_incluyen_tabla_de_control_de_versiones(): void
+    {
+        foreach (self::DOCUMENTOS_VERSIONADOS as $rutaRelativa) {
+            $contenido = (string) file_get_contents(base_path($rutaRelativa));
+
+            $this->assertMatchesRegularExpression(
+                '/Control de versiones|\|\s*Versión(?:\s+Doc)?\s*\|/iu',
+                $contenido,
+                "{$rutaRelativa} debe incluir una tabla de control de versiones al inicio.",
+            );
+            $this->assertStringContainsString('v1.0.0', $contenido, "{$rutaRelativa} debe conservar referencia histórica a v1.0.0.");
+            $this->assertStringContainsString('v1.1.0', $contenido, "{$rutaRelativa} debe registrar la versión vigente v1.1.0.");
         }
     }
 }
