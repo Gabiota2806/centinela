@@ -12,6 +12,9 @@ Route::get('/', function (Request $request) {
     return redirect()->route('login');
 });
 
+// Pantalla pública de sala de espera para TV/monitor del CAPS (cero PII · Ley N° 25.326).
+Route::view('/sala-de-espera', 'waiting-room.index')->name('waiting-room');
+
 Route::get('/inicio', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
