@@ -1,10 +1,12 @@
 @props([
     'endpoint' => '/api/v1/geo/neighborhoods',
+    'healthCentersEndpoint' => '/api/v1/geo/health-centers',
     'centerLat' => -26.18,
     'centerLng' => -58.17,
     'zoom' => 13,
     'tileUrl' => 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     'heatmapDefault' => false,
+    'healthCentersDefault' => true,
     'heightClass' => 'h-[480px] sm:h-[540px]',
     'title' => 'Mapa Epidemiológico de Formosa Capital',
 ])
@@ -16,11 +18,13 @@
     data-centinela-ws-event=".epidemiology.updated"
     data-centinela-ws-window-event="centinela:epidemiology-updated"
     data-endpoint="{{ $endpoint }}"
+    data-health-centers-endpoint="{{ $healthCentersEndpoint }}"
     data-center-lat="{{ $centerLat }}"
     data-center-lng="{{ $centerLng }}"
     data-zoom="{{ $zoom }}"
     data-tile-url="{{ $tileUrl }}"
     data-heatmap-default="{{ $heatmapDefault ? 'true' : 'false' }}"
+    data-health-centers-default="{{ $healthCentersDefault ? 'true' : 'false' }}"
     role="region"
     aria-label="{{ $title }}"
     {{ $attributes->merge(['class' => 'bg-white border border-line rounded-2xl shadow-card overflow-hidden']) }}
@@ -80,6 +84,22 @@
                 <span>Mapa de calor</span>
             </button>
 
+            {{-- Conmutador de capa de marcadores CAPS --}}
+            <button
+                type="button"
+                data-layer-toggle="health-centers"
+                aria-pressed="{{ $healthCentersDefault ? 'true' : 'false' }}"
+                data-active="{{ $healthCentersDefault ? 'true' : 'false' }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border {{ $healthCentersDefault ? 'border-brand-petroleo bg-brand-petroleo text-white' : 'border-line bg-white text-ink' }} text-xs font-semibold hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-turquesa transition"
+                title="Mostrar u ocultar marcadores de Centros de Atención Primaria de la Salud (CAPS)"
+            >
+                <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6.75-4.35-6.75-10.5a6.75 6.75 0 1 1 13.5 0C18.75 16.65 12 21 12 21Z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.75v5.5M9.25 10.5h5.5" />
+                </svg>
+                <span>CAPS</span>
+            </button>
+
             <button
                 type="button"
                 data-map-recenter
@@ -137,7 +157,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
             </svg>
             <span data-map-hover-panel class="truncate">
-                Pasá el cursor sobre un barrio para inspeccionar su riesgo o hacé clic para abrir el detalle.
+                Pasá el cursor sobre un barrio o CAPS para inspeccionar su información o hacé clic para ver el detalle.
             </span>
         </div>
 
@@ -175,6 +195,11 @@
                 <span class="w-3 h-3 rounded-sm bg-risk-high border border-danger inline-block"></span>
                 <span>Riesgo Alto</span>
                 <span data-risk-count="high" class="px-1.5 py-0.5 rounded bg-white border border-line text-[11px] font-semibold text-ink-muted">0</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-medium text-ink">
+                <span class="w-3 h-3 rounded-full bg-brand-petroleo border-2 border-brand-turquesa inline-block"></span>
+                <span>CAPS</span>
+                <span data-health-centers-count class="px-1.5 py-0.5 rounded bg-white border border-line text-[11px] font-semibold text-ink-muted">0</span>
             </span>
 
             <span

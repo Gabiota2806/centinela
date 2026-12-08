@@ -43,6 +43,9 @@ class LeafletMapComponentTest extends TestCase
             ->assertSee('data-center-lng="-58.17"', false)
             ->assertSee('data-zoom="13"', false)
             ->assertSee('data-endpoint="/api/v1/geo/neighborhoods"', false)
+            ->assertSee('data-health-centers-endpoint="/api/v1/geo/health-centers"', false)
+            ->assertSee('data-layer-toggle="health-centers"', false)
+            ->assertSee('data-health-centers-count', false)
             ->assertSee('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', false)
             ->assertSee('Mapa Epidemiológico de Formosa Capital');
     }

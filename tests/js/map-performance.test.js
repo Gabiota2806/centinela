@@ -83,9 +83,9 @@ function fakeContainer() {
     for (const selector of [
         '[data-map-canvas]', '[data-map-status-badge]', '[data-map-status-message]', '[data-map-banner]',
         '[data-map-recenter]', '[data-map-refresh]', '[data-map-retry]', '[data-layer-toggle="choropleth"]',
-        '[data-layer-toggle="heatmap"]', '[data-map-hover-panel]', '[data-risk-count="low"]',
-        '[data-risk-count="moderate"]', '[data-risk-count="high"]', '[data-heatmap-febrile-total]',
-        '[data-heatmap-legend]',
+        '[data-layer-toggle="heatmap"]', '[data-layer-toggle="health-centers"]', '[data-map-hover-panel]',
+        '[data-risk-count="low"]', '[data-risk-count="moderate"]', '[data-risk-count="high"]',
+        '[data-health-centers-count]', '[data-heatmap-febrile-total]', '[data-heatmap-legend]',
     ]) {
         refs[selector] = fakeElement();
     }
@@ -126,6 +126,23 @@ function fakeLeaflet() {
                 resetStyle() {},
             };
         },
+        layerGroup() {
+            return {
+                addLayer() { return this; },
+                addTo() { stats.layersAdded += 1; return this; },
+                remove() { stats.layersRemoved += 1; },
+            };
+        },
+        divIcon(options) {
+            return { options };
+        },
+        marker() {
+            return {
+                bindTooltip() { return this; },
+                bindPopup() { return this; },
+                on() { return this; },
+            };
+        },
     };
 
     return { leaflet, stats };
@@ -147,7 +164,23 @@ class FakeHeatLayer {
 }
 
 function okFetch(collection) {
-    return async () => ({ ok: true, status: 200, json: async () => collection });
+    return async (url = '') => ({
+        ok: true,
+        status: 200,
+        json: async () => (String(url).includes('health-centers')
+            ? {
+                type: 'FeatureCollection',
+                features: [
+                    {
+                        type: 'Feature',
+                        id: 1,
+                        geometry: { type: 'Point', coordinates: [-58.219674, -26.194632] },
+                        properties: { id: 1, code: 'CAPS-CODDA-01', name: 'CAPS Codda', is_local_node: true },
+                    },
+                ],
+            }
+            : collection),
+    });
 }
 
 test('arma las coropletas de 105 barrios dentro de un frame', () => {
@@ -229,7 +262,8 @@ test('refrescar 30 veces mantiene una sola capa coroplética activa', async () =
 
     for (let i = 0; i < 30; i += 1) {
         await controller.renderFeatureCollection(buildCollection(BARRIOS, i));
-        assert.equal(stats.layersAdded - stats.layersRemoved, 1);
+        // 1 capa coroplética + 1 capa de marcadores CAPS activas simultáneamente
+        assert.equal(stats.layersAdded - stats.layersRemoved, 2);
     }
 
     assert.equal(controller.getState().featureCount, BARRIOS);
