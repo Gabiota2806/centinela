@@ -3,8 +3,8 @@ set -eu
 
 WORKERS="${UVICORN_WORKERS:-2}"
 
-if [ -f "/app/main.py" ]; then
-    exec uvicorn main:app \
+if [ -f "/app/backend_analytics/main.py" ]; then
+    exec uvicorn backend_analytics.main:app \
         --host 0.0.0.0 \
         --port 8001 \
         --workers "${WORKERS}" \

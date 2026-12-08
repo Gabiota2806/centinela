@@ -31,6 +31,7 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://${HUB_DB_USER:-hub_user}:${HUB_DB_PASSWORD}@hub_db:5432/${HUB_DB_NAME:-centinela_hub}
+      HUB_DATABASE_URL: postgresql://${HUB_DB_USER:-hub_user}:${HUB_DB_PASSWORD}@hub_db:5432/${HUB_DB_NAME:-centinela_hub}
     depends_on:
       hub_db:
         condition: service_healthy
