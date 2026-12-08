@@ -7,6 +7,7 @@ namespace App\Livewire\Doctor;
 use App\Enums\TriageStatus;
 use App\Livewire\Triage\PrintTicket;
 use App\Models\Triage;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Carbon\CarbonInterface;
 use Closure;
 use DomainException;
@@ -96,12 +97,13 @@ class MedicalQueue extends Component
     }
 
     /**
-     * CEN-43: refresca la cola ante triages nuevos, editados o reclasificados.
-     * Entre terminales de la LAN la sincronización la resuelve wire:poll.5s.
+     * CEN-43: refresca la cola ante triages nuevos, editados, reclasificados o push Reverb.
+     * Entre terminales de la LAN la sincronización instantánea la resuelve Reverb con respaldo wire:poll.30s.
      */
     #[On('patient-triaged')]
     #[On('triage-updated')]
     #[On('triage-overridden')]
+    #[On('realtime-clinical-queue')]
     public function refreshQueue(): void
     {
         unset($this->activeTriages, $this->waiting, $this->called, $this->inConsultation);
@@ -109,17 +111,17 @@ class MedicalQueue extends Component
 
     public function callPatient(int $triageId): void
     {
-        $this->act($triageId, fn (Triage $t) => $t->callForConsultation(), 'Se llamó a :name a consultorio.');
+        $this->act($triageId, fn (Triage $t) => $t->callForConsultation(), 'Se llamó a :name a consultorio.', 'called');
     }
 
     public function returnToQueue(int $triageId): void
     {
-        $this->act($triageId, fn (Triage $t) => $t->returnToQueue(), ':name volvió a la espera en su posición original.');
+        $this->act($triageId, fn (Triage $t) => $t->returnToQueue(), ':name volvió a la espera en su posición original.', 'returned');
     }
 
     public function markAbsent(int $triageId): void
     {
-        $this->act($triageId, fn (Triage $t) => $t->markAsAbsent(), ':name se marcó como ausente y salió de la cola.');
+        $this->act($triageId, fn (Triage $t) => $t->markAsAbsent(), ':name se marcó como ausente y salió de la cola.', 'absent');
     }
 
     public function startConsultation(int $triageId): void
@@ -128,6 +130,7 @@ class MedicalQueue extends Component
             $triageId,
             fn (Triage $t) => $t->startConsultation(Auth::user()),
             ':name ingresó a consulta.',
+            'in_consultation',
         );
 
         // El consultorio (/consultas/{triage}) se habilita con el cierre diagnóstico.
@@ -172,7 +175,7 @@ class MedicalQueue extends Component
     /**
      * @param  Closure(Triage): mixed  $transition
      */
-    private function act(int $triageId, Closure $transition, string $message): ?Triage
+    private function act(int $triageId, Closure $transition, string $message, string $broadcastAction = 'updated'): ?Triage
     {
         // Cada acción se autoriza de nuevo: el permiso de mount() no cubre las llamadas posteriores.
         $this->authorize('access-doctor');
@@ -194,6 +197,8 @@ class MedicalQueue extends Component
         } finally {
             $this->refreshQueue();
         }
+
+        app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, $broadcastAction);
 
         $this->flash(str_replace(':name', $triage->patient->full_name, $message));
 

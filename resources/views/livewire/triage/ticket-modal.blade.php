@@ -53,12 +53,12 @@
 
                     <dl class="mt-4 divide-y divide-line text-sm">
                         <div class="flex justify-between gap-4 py-2">
-                            <dt class="text-ink-muted">Paciente</dt>
-                            <dd class="font-semibold text-end">{{ $triage->patient->full_name }}</dd>
+                            <dt class="text-ink-muted">Paciente (iniciales)</dt>
+                            <dd class="font-semibold text-end">{{ \App\Livewire\Triage\PrintTicket::patientInitials($triage->patient->first_name, $triage->patient->last_name) }}</dd>
                         </div>
                         <div class="flex justify-between gap-4 py-2">
-                            <dt class="text-ink-muted">DNI</dt>
-                            <dd class="font-semibold font-mono">{{ $triage->patient->dni }}</dd>
+                            <dt class="text-ink-muted">DNI (parcial)</dt>
+                            <dd class="font-semibold font-mono">{{ \App\Livewire\Triage\PrintTicket::maskedDni($triage->patient->dni) }}</dd>
                         </div>
                         <div class="flex justify-between gap-4 py-2">
                             <dt class="text-ink-muted">Barrio</dt>

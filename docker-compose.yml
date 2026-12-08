@@ -15,6 +15,7 @@ services:
       - "5173:5173"
     environment:
       DB_HOST: postgres
+      REVERB_HOST: reverb
       CENTINELA_HUB_URL: http://hub_analytics:8001
       CENTINELA_CAPS_API_KEY: ${CENTINELA_CAPS_API_KEY:-centinela-dev-caps-key}
     command: sh -c "trap 'rm -f public/hot; kill 0' INT TERM EXIT; rm -f public/hot && npm run dev -- --host 0.0.0.0 & php artisan serve --host=0.0.0.0 --port=8000 --no-reload & wait"
@@ -22,6 +23,54 @@ services:
       - .:/var/www/html
     depends_on:
       - postgres
+      - reverb
+
+  reverb:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    container_name: centinela_reverb
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /var/www/html
+    ports:
+      - "8080:8080"
+    environment:
+      DB_HOST: postgres
+      REVERB_SERVER_HOST: 0.0.0.0
+      REVERB_SERVER_PORT: 8080
+      REVERB_HOST: reverb
+    command: php artisan reverb:start --host=0.0.0.0 --port=8080
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - postgres
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    container_name: centinela_worker
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /var/www/html
+    environment:
+      DB_HOST: postgres
+      REVERB_HOST: reverb
+      CENTINELA_HUB_URL: http://hub_analytics:8001
+      CENTINELA_CAPS_API_KEY: ${CENTINELA_CAPS_API_KEY:-centinela-dev-caps-key}
+    command: php artisan queue:work --sleep=1 --tries=3
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - postgres
+      - reverb
 
   hub_analytics:
     build:

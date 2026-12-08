@@ -202,13 +202,16 @@ class FullSystemE2ETest extends TestCase
             ->call('save')
             ->assertHasErrors(['dni']);
 
-        // Visualización de ticket digital y búsqueda en padrón.
+        // Visualización de ticket digital anonimizado (H-10) y búsqueda en padrón.
         Livewire::actingAs($this->admission)
             ->test(PrintTicket::class)
             ->dispatch('triage-saved', triageId: $triage->id)
             ->assertSet('show', true)
             ->assertSee($ticketNumber)
-            ->assertSee('Ezequiel Benítez');
+            ->assertSee('E. B.')
+            ->assertSee('***111')
+            ->assertDontSee('Ezequiel Benítez')
+            ->assertDontSee('42888111');
 
         Livewire::actingAs($this->admission)
             ->test(PatientDirectory::class)
@@ -402,7 +405,7 @@ class FullSystemE2ETest extends TestCase
 
         // 8. DASHBOARD + ALERTAS + VISOR LEAFLET + MODAL DE BARRIO sin PII.
         $dashboardResponse = $this->actingAs($this->director)
-            ->get('/dashboard')
+            ->get('/inicio')
             ->assertOk()
             ->assertSeeLivewire(EpidemiologicalAlerts::class)
             ->assertSeeLivewire(NeighborhoodDetailModal::class)
@@ -641,23 +644,37 @@ class FullSystemE2ETest extends TestCase
         $this->get('/register')->assertNotFound();
         $this->post('/register', ['name' => 'Externo', 'email' => 'ext@centinela.local'])->assertNotFound();
 
-        // Matriz de restricciones RBAC entre los 4 roles.
+        // Matriz de restricciones RBAC entre los 5 roles.
+        $admin = User::query()->where('email', 'admin@centinela.local')->firstOrFail();
+
         $this->actingAs($this->admission)->get('/triage')->assertForbidden();
         $this->actingAs($this->admission)->get('/consultas')->assertForbidden();
         $this->actingAs($this->admission)->get('/epidemiologia/configuracion')->assertForbidden();
+        $this->actingAs($this->admission)->get('/personal')->assertForbidden();
         $this->actingAs($this->admission)->getJson('/api/v1/geo/neighborhoods')->assertForbidden();
 
         $this->actingAs($this->triageNurse)->get('/consultas')->assertForbidden();
         $this->actingAs($this->triageNurse)->get('/epidemiologia/configuracion')->assertForbidden();
+        $this->actingAs($this->triageNurse)->get('/personal')->assertForbidden();
         $this->actingAs($this->triageNurse)->getJson('/api/v1/geo/neighborhoods')->assertOk();
 
         $this->actingAs($this->doctor)->get('/pacientes')->assertForbidden();
         $this->actingAs($this->doctor)->get('/pacientes/nuevo')->assertForbidden();
         $this->actingAs($this->doctor)->get('/epidemiologia/configuracion')->assertForbidden();
+        $this->actingAs($this->doctor)->get('/personal')->assertForbidden();
         $this->actingAs($this->doctor)->getJson('/api/v1/geo/neighborhoods')->assertOk();
 
+        $this->actingAs($this->director)->get('/personal')->assertForbidden();
+
+        $this->actingAs($admin)->get('/personal')->assertOk();
+        $this->actingAs($admin)->get('/pacientes')->assertForbidden();
+        $this->actingAs($admin)->get('/triage')->assertForbidden();
+        $this->actingAs($admin)->get('/consultas')->assertForbidden();
+        $this->actingAs($admin)->get('/epidemiologia/configuracion')->assertForbidden();
+        $this->actingAs($admin)->getJson('/api/v1/geo/neighborhoods')->assertForbidden();
+
         // Cabeceras defensivas OWASP en respuestas HTML y API JSON.
-        $htmlResponse = $this->actingAs($this->director)->get('/dashboard')->assertOk();
+        $htmlResponse = $this->actingAs($this->director)->get('/inicio')->assertOk();
         $htmlResponse->assertHeader('X-Frame-Options', 'DENY');
         $htmlResponse->assertHeader('X-Content-Type-Options', 'nosniff');
         $htmlResponse->assertHeader('Content-Security-Policy');

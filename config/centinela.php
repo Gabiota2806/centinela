@@ -25,11 +25,29 @@ return [
     */
 
     'caps_code' => env('CENTINELA_CAPS_CODE', 'CAPS-CODDA-01'),
+    'demo_password' => env('CENTINELA_DEMO_PASSWORD'),
 
     'hub' => [
         'url' => env('CENTINELA_HUB_URL', 'http://hub_analytics:8001'),
         'api_key' => env('CENTINELA_CAPS_API_KEY', ''),
         'timeout_seconds' => (int) env('CENTINELA_HUB_TIMEOUT', 5),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cliente WebSocket (Laravel Reverb + Echo)
+    |--------------------------------------------------------------------------
+    |
+    | Parámetros públicos de conexión WebSocket desde el navegador (separados del
+    | host interno Docker `REVERB_HOST` usado por PHP para emitir eventos).
+    |
+    */
+
+    'reverb_client' => [
+        'key' => env('VITE_REVERB_APP_KEY', env('REVERB_APP_KEY', '')),
+        'host' => env('VITE_REVERB_HOST', env('REVERB_HOST', 'localhost')),
+        'port' => (int) env('VITE_REVERB_PORT', env('REVERB_PORT', 8080)),
+        'scheme' => env('VITE_REVERB_SCHEME', env('REVERB_SCHEME', 'http')),
     ],
 
     /*
@@ -57,12 +75,12 @@ return [
 
     'navigation' => [
         ['label' => 'Inicio', 'route' => 'dashboard', 'icon' => 'home'],
+        ['label' => 'Personal', 'route' => 'users.index', 'icon' => 'users', 'can' => 'manage-users'],
         ['label' => 'Admisión', 'route' => 'patients.index', 'icon' => 'clipboard-list', 'can' => 'access-admission'],
         ['label' => 'Nuevo paciente', 'route' => 'patients.create', 'icon' => 'user-plus', 'can' => 'access-admission'],
         ['label' => 'Triage MTS', 'route' => 'triage.index', 'icon' => 'activity', 'can' => 'access-triage'],
         ['label' => 'Consultas', 'route' => 'consultations.index', 'icon' => 'stethoscope', 'can' => 'access-doctor'],
         ['label' => 'Epidemiología', 'route' => 'epidemiology.settings', 'icon' => 'adjustments-horizontal', 'can' => 'access-epidemiology'],
-        ['label' => 'Mi perfil', 'route' => 'profile.edit', 'icon' => 'user-circle'],
     ],
 
 ];

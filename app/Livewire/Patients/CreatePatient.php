@@ -11,7 +11,10 @@ use App\Models\Neighborhood;
 use App\Models\Patient;
 use App\Models\Triage;
 use App\Services\ManchesterTriageService;
+use App\Services\Realtime\RealtimeBroadcaster;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -355,46 +358,72 @@ class CreatePatient extends Component
         $priority = $evaluation['priority'];
         $activeDiscriminatorCodes = array_keys(array_filter($this->discriminators));
 
-        [$patient, $triage] = DB::transaction(function () use ($data, $vitalSigns, $evaluation, $priority, $activeDiscriminatorCodes): array {
-            $patientAttributes = [
-                'dni' => $data['dni'],
-                'first_name' => $data['first_name'],
-                'last_name' => $data['last_name'],
-                'birth_date' => $data['birth_date'],
-                'gender' => $data['gender'],
-                'phone' => $data['phone'],
-                'address' => $data['address'],
-                'neighborhood_id' => (int) $data['neighborhood_id'],
-            ];
+        try {
+            [$patient, $triage, $blockingTriage] = DB::transaction(function () use ($data, $vitalSigns, $evaluation, $priority, $activeDiscriminatorCodes): array {
+                $patientAttributes = [
+                    'dni' => $data['dni'],
+                    'first_name' => $data['first_name'],
+                    'last_name' => $data['last_name'],
+                    'birth_date' => $data['birth_date'],
+                    'gender' => $data['gender'],
+                    'phone' => $data['phone'],
+                    'address' => $data['address'],
+                    'neighborhood_id' => (int) $data['neighborhood_id'],
+                ];
 
-            $patient = Patient::withTrashed()->where('dni', $data['dni'])->first();
+                $patient = Patient::withTrashed()
+                    ->where('dni', $data['dni'])
+                    ->lockForUpdate()
+                    ->first();
 
-            if ($patient !== null) {
-                if ($patient->trashed()) {
-                    $patient->restore();
+                if ($patient !== null) {
+                    $activeTriage = $this->findActiveTriageForPatient($patient->id);
+                    if ($activeTriage !== null) {
+                        return [$patient, null, $activeTriage];
+                    }
+
+                    if ($patient->trashed()) {
+                        $patient->restore();
+                    }
+                    $patient->update($patientAttributes);
+                } else {
+                    $patient = Patient::create($patientAttributes);
                 }
-                $patient->update($patientAttributes);
-            } else {
-                $patient = Patient::create($patientAttributes);
+
+                $triage = Triage::create([
+                    'patient_id' => $patient->id,
+                    'user_id' => Auth::id(),
+                    'symptoms' => trim((string) $data['symptoms']),
+                    'vital_signs' => array_merge($vitalSigns, [
+                        'discriminators' => $activeDiscriminatorCodes,
+                        'calculated_discriminator' => $evaluation['discriminator'],
+                    ]),
+                    'algorithmic_priority' => $priority,
+                    'final_priority' => $priority,
+                    'is_override' => false,
+                    'target_wait_minutes' => $evaluation['target_wait_minutes'],
+                    'status' => TriageStatus::PENDING_CONSULTATION,
+                ]);
+
+                return [$patient, $triage, null];
+            });
+        } catch (UniqueConstraintViolationException|QueryException $exception) {
+            if (! $this->isUniqueViolation($exception)) {
+                throw $exception;
             }
 
-            $triage = Triage::create([
-                'patient_id' => $patient->id,
-                'user_id' => Auth::id(),
-                'symptoms' => trim((string) $data['symptoms']),
-                'vital_signs' => array_merge($vitalSigns, [
-                    'discriminators' => $activeDiscriminatorCodes,
-                    'calculated_discriminator' => $evaluation['discriminator'],
-                ]),
-                'algorithmic_priority' => $priority,
-                'final_priority' => $priority,
-                'is_override' => false,
-                'target_wait_minutes' => $evaluation['target_wait_minutes'],
-                'status' => TriageStatus::PENDING_CONSULTATION,
-            ]);
+            $existing = Patient::withTrashed()->where('dni', $data['dni'])->first();
+            $blockingTriage = $existing !== null ? $this->findActiveTriageForPatient($existing->id) : null;
+            $this->registerDuplicateActiveTriageError($existing, $blockingTriage);
 
-            return [$patient, $triage];
-        });
+            return;
+        }
+
+        if ($blockingTriage !== null || $triage === null) {
+            $this->registerDuplicateActiveTriageError($patient, $blockingTriage);
+
+            return;
+        }
 
         $this->createdPatientId = $patient->id;
         $this->createdPatientName = $patient->full_name;
@@ -411,6 +440,7 @@ class CreatePatient extends Component
         $this->clear();
 
         $this->dispatch('triage-saved', triageId: $triage->id);
+        app(RealtimeBroadcaster::class)->clinicalQueueUpdated($triage, 'created');
     }
 
     /**
@@ -545,11 +575,31 @@ class CreatePatient extends Component
 
     private function findActiveTriageForPatient(int $patientId): ?Triage
     {
-        return Triage::query()
-            ->where('patient_id', $patientId)
-            ->whereIn('status', self::ACTIVE_TRIAGE_STATUSES)
-            ->latest('id')
-            ->first(['id', 'status']);
+        return Triage::findActiveForPatient($patientId);
+    }
+
+    private function registerDuplicateActiveTriageError(?Patient $patient, ?Triage $activeTriage): void
+    {
+        if ($patient !== null) {
+            $this->existingPatientId = $patient->id;
+            $this->isRecurringPatient = true;
+        }
+
+        if ($activeTriage !== null) {
+            $this->activeTriageId = $activeTriage->id;
+            $this->activeTriageTicket = PrintTicket::ticketNumber($activeTriage->id);
+            $this->addError('dni', "El paciente ya posee un triage activo en curso (#{$this->activeTriageTicket}). No se puede registrar un nuevo ingreso duplicado.");
+
+            return;
+        }
+
+        $this->addError('dni', 'El paciente ya posee un ingreso activo registrado simultáneamente. Verificá la cola antes de reintentar.');
+    }
+
+    private function isUniqueViolation(QueryException $exception): bool
+    {
+        return $exception instanceof UniqueConstraintViolationException
+            || (string) $exception->getCode() === '23505';
     }
 
     public function render(): View

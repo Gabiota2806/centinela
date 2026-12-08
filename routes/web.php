@@ -1,16 +1,26 @@
 <?php
 
-use App\Http\Controllers\ProfileController;
 use App\Models\Triage;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::get('/', function (Request $request) {
+    if ($request->user() !== null) {
+        return redirect()->route($request->user()->homeRoute());
+    }
+
+    return redirect()->route('login');
 });
 
-Route::get('/dashboard', function () {
+// Pantalla pública de sala de espera para TV/monitor del CAPS (cero PII · Ley N° 25.326).
+Route::view('/sala-de-espera', 'waiting-room.index')->name('waiting-room');
+
+Route::get('/inicio', function () {
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
+
+Route::get('/dashboard', fn () => redirect()->route('dashboard', [], 301))
+    ->middleware(['auth', 'verified']);
 
 // CEN-15: pantallas mínimas de cada módulo para la redirección por rol y el control
 // de acceso. Su funcionalidad llega en los Sprints 3 y 4 (docs/specs/auth/spec.md §4).
@@ -39,12 +49,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::view('/epidemiologia/configuracion', 'epidemiology.settings')
         ->middleware('can:access-epidemiology')
         ->name('epidemiology.settings');
-});
 
-Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    // Gestión de personal del CAPS (exclusiva del rol Administrador del Sistema).
+    Route::view('/personal', 'users.index')
+        ->middleware('can:manage-users')
+        ->name('users.index');
 });
 
 require __DIR__.'/auth.php';

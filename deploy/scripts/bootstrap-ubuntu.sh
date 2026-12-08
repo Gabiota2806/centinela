@@ -5,7 +5,7 @@ set -euo pipefail
 # Uso en VPS nueva (como root):
 #   sudo bash deploy/scripts/bootstrap-ubuntu.sh
 # Variables opcionales:
-#   DEPLOY_USER=deploy SWAP_SIZE_GB=2 ENABLE_SSH_HARDENING=1
+#   DEPLOY_USER=deploy SWAP_SIZE_GB=2 ENABLE_SSH_HARDENING=1 SSH_PORT=auto
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "ERROR: Ejecuta este script como root (o con sudo)." >&2
@@ -15,6 +15,13 @@ fi
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
 SWAP_SIZE_GB="${SWAP_SIZE_GB:-2}"
 ENABLE_SSH_HARDENING="${ENABLE_SSH_HARDENING:-1}"
+SSH_PORT="${SSH_PORT:-auto}"
+
+if [ "${SSH_PORT}" = "auto" ]; then
+    DETECTED_PORT="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }' || true)"
+    SSH_PORT="${DETECTED_PORT:-22}"
+fi
+echo "==> Puerto SSH detectado/configurado: ${SSH_PORT}"
 
 echo "==> [1/7] Actualizando paquetes base..."
 export DEBIAN_FRONTEND=noninteractive
@@ -74,18 +81,27 @@ else
 fi
 usermod -aG docker "${DEPLOY_USER}"
 
-echo "==> [5/7] Configurando firewall UFW (solo 22, 80, 443)..."
+echo "==> [5/7] Configurando firewall UFW (solo ${SSH_PORT}, 80, 443)..."
 ufw default deny incoming
 ufw default allow outgoing
-ufw allow 22/tcp comment 'SSH'
+ufw allow "${SSH_PORT}/tcp" comment 'SSH'
 ufw allow 80/tcp comment 'HTTP (Caddy / ACME)'
 ufw allow 443/tcp comment 'HTTPS (Caddy)'
 ufw allow 443/udp comment 'HTTP/3 QUIC (Caddy)'
 ufw --force enable
 
 echo "==> [6/7] Habilitando Fail2ban y carpetas de despliegue..."
+cat > /etc/fail2ban/jail.d/centinela-sshd.conf <<EOF
+[sshd]
+enabled = true
+port = ${SSH_PORT}
+maxretry = 5
+bantime = 1h
+EOF
 systemctl enable --now fail2ban
+systemctl restart fail2ban
 install -d -m 755 -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" /opt/centinela /var/backups/centinela
+install -d -m 750 -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" /etc/centinela
 
 echo "==> [7/7] Hardening de SSH..."
 if [ "${ENABLE_SSH_HARDENING}" = "1" ]; then

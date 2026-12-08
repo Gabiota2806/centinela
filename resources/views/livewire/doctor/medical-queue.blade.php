@@ -23,7 +23,11 @@
 @endphp
 
 <div class="space-y-6"
-     wire:poll.5s
+     wire:poll.30s="refreshQueue"
+     data-centinela-ws-channel="caps.clinical-queue"
+     data-centinela-ws-visibility="private"
+     data-centinela-ws-event=".clinical-queue.updated"
+     data-centinela-ws-livewire-event="realtime-clinical-queue"
      x-data="{
          now: Date.now(),
          init() { setInterval(() => this.now = Date.now(), 15000) },

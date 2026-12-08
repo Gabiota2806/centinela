@@ -68,7 +68,7 @@ class EpidemiologicalAlertsTest extends TestCase
     #[DataProvider('roles')]
     public function test_el_dashboard_integra_el_panel_solo_para_roles_epidemiologicos(string $rol, bool $ve): void
     {
-        $respuesta = $this->actingAs(User::factory()->{$rol}()->create())->get('/dashboard')->assertOk();
+        $respuesta = $this->actingAs(User::factory()->{$rol}()->create())->get('/inicio')->assertOk();
 
         $ve ? $respuesta->assertSeeLivewire(EpidemiologicalAlerts::class)->assertSee('Alertas epidemiológicas')
             : $respuesta->assertDontSeeLivewire(EpidemiologicalAlerts::class);

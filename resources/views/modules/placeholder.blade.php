@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout :title="$title ?? null">
     <x-slot name="header">
         <h1 class="text-2xl font-extrabold tracking-tight text-ink">{{ $title }}</h1>
     </x-slot>

@@ -9,6 +9,10 @@ import {
     summarizeRiskDistribution,
 } from './choropleth.js';
 import {
+    HEALTH_CENTERS_CACHE_KEY,
+    createHealthCentersLayer,
+} from './health-centers.js';
+import {
     buildHeatmapPoints,
     createHeatmapController,
 } from './heatmap.js';
@@ -19,14 +23,16 @@ export const DEFAULT_MAP_CONFIG = Object.freeze({
     minZoom: 11,
     maxZoom: 18,
     endpoint: '/api/v1/geo/neighborhoods',
+    healthCentersEndpoint: '/api/v1/geo/health-centers',
     tileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     tileAttribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
     heatmapDefault: false,
+    healthCentersDefault: true,
 });
 
 export const GEO_CACHE_KEY = 'centinela.geo.neighborhoods.v1';
 
-const DEFAULT_HOVER_HINT = 'Pasá el cursor sobre un barrio para inspeccionar su riesgo o hacé clic para abrir el detalle.';
+const DEFAULT_HOVER_HINT = 'Pasá el cursor sobre un barrio o CAPS para inspeccionar su información o hacé clic para ver el detalle.';
 
 const activeControllers = new Map();
 const pendingControllers = new Map();
@@ -57,19 +63,29 @@ export function parseMapConfig(container) {
         ? dataset.endpoint.trim()
         : DEFAULT_MAP_CONFIG.endpoint;
 
+    const rawHealthCentersEndpoint = typeof dataset.healthCentersEndpoint === 'string'
+        ? dataset.healthCentersEndpoint.trim()
+        : '';
+    const healthCentersEndpoint = rawHealthCentersEndpoint === 'none' || rawHealthCentersEndpoint === 'false'
+        ? null
+        : (rawHealthCentersEndpoint !== '' ? rawHealthCentersEndpoint : DEFAULT_MAP_CONFIG.healthCentersEndpoint);
+
     const tileUrl = typeof dataset.tileUrl === 'string' && dataset.tileUrl.trim() !== ''
         ? dataset.tileUrl.trim()
         : DEFAULT_MAP_CONFIG.tileUrl;
 
     const heatmapDefault = String(dataset.heatmapDefault ?? '').toLowerCase() === 'true';
+    const healthCentersDefault = String(dataset.healthCentersDefault ?? 'true').toLowerCase() !== 'false';
 
     return {
         ...DEFAULT_MAP_CONFIG,
         center: [lat, lng],
         zoom,
         endpoint,
+        healthCentersEndpoint,
         tileUrl,
         heatmapDefault,
+        healthCentersDefault,
     };
 }
 
@@ -90,13 +106,13 @@ function resolveDefaultStorage() {
     }
 }
 
-function readCachedGeoJson(storage) {
+function readCachedGeoJson(storage, cacheKey = GEO_CACHE_KEY) {
     if (!storage || typeof storage.getItem !== 'function') {
         return null;
     }
 
     try {
-        const raw = storage.getItem(GEO_CACHE_KEY);
+        const raw = storage.getItem(cacheKey);
         if (!raw) {
             return null;
         }
@@ -112,14 +128,14 @@ function readCachedGeoJson(storage) {
     return null;
 }
 
-function writeCachedGeoJson(storage, data) {
+function writeCachedGeoJson(storage, data, cacheKey = GEO_CACHE_KEY) {
     if (!storage || typeof storage.setItem !== 'function') {
         return;
     }
 
     try {
         storage.setItem(
-            GEO_CACHE_KEY,
+            cacheKey,
             JSON.stringify({
                 savedAt: new Date().toISOString(),
                 data,
@@ -195,27 +211,33 @@ export async function createCentinelaMap(container, options = {}) {
     const retryButton = container.querySelector('[data-map-retry]');
     const choroplethToggle = container.querySelector('[data-layer-toggle="choropleth"]');
     const heatmapToggle = container.querySelector('[data-layer-toggle="heatmap"]');
+    const healthCentersToggle = container.querySelector('[data-layer-toggle="health-centers"]');
     const hoverPanel = container.querySelector('[data-map-hover-panel]');
     const riskCountLow = container.querySelector('[data-risk-count="low"]');
     const riskCountModerate = container.querySelector('[data-risk-count="moderate"]');
     const riskCountHigh = container.querySelector('[data-risk-count="high"]');
+    const healthCentersCount = container.querySelector('[data-health-centers-count]');
     const heatmapFebrileTotal = container.querySelector('[data-heatmap-febrile-total]');
     const heatmapLegend = container.querySelector('[data-heatmap-legend]');
 
     const state = {
         status: 'loading',
         featureCount: 0,
+        healthCentersCount: 0,
         tileOffline: false,
         choroplethVisible: true,
         heatmapVisible: config.heatmapDefault,
+        healthCentersVisible: config.healthCentersDefault,
         riskSummary: { total: 0, low: 0, moderate: 0, high: 0 },
         heatmapSummary: { hotspotCount: 0, totalFebrileCases7d: 0, maxFebrileCases7d: 0 },
         lastFeatureCollection: null,
+        lastHealthCentersCollection: null,
         lastError: null,
         destroyed: false,
     };
 
     let choroplethLayer = null;
+    let healthCentersLayer = null;
     let heatmapController = null;
     let heatmapLoadingPromise = null;
 
@@ -285,6 +307,13 @@ export async function createCentinelaMap(container, options = {}) {
             return;
         }
 
+        if (info.code && info.lat !== undefined) {
+            const localSuffix = info.isLocalNode ? ' · Nodo local activo' : '';
+            const barrioSuffix = info.neighborhoodName ? ` · B° ${info.neighborhoodName}` : '';
+            hoverPanel.textContent = `${info.name}${barrioSuffix}${localSuffix}`;
+            return;
+        }
+
         hoverPanel.textContent = `${info.name} · ${info.riskLabel} · ${info.febrileCases7d} febriles (7 días) · ${info.totalConsultations7d} consultas`;
     }
 
@@ -315,6 +344,43 @@ export async function createCentinelaMap(container, options = {}) {
             choroplethLayer.remove();
         }
         choroplethLayer = null;
+    }
+
+    function removeHealthCentersLayer() {
+        if (healthCentersLayer && typeof healthCentersLayer.remove === 'function') {
+            healthCentersLayer.remove();
+        }
+        healthCentersLayer = null;
+    }
+
+    function updateHealthCentersCounter(count) {
+        if (healthCentersCount) {
+            healthCentersCount.textContent = String(count);
+        }
+    }
+
+    function renderHealthCenters(featureCollection) {
+        removeHealthCentersLayer();
+        state.lastHealthCentersCollection = featureCollection;
+
+        const created = createHealthCentersLayer(L, featureCollection, {
+            onHover: (info) => updateHoverPanel(info),
+        });
+
+        if (!created) {
+            const count = Array.isArray(featureCollection?.features) ? featureCollection.features.length : 0;
+            state.healthCentersCount = count;
+            updateHealthCentersCounter(count);
+            return;
+        }
+
+        healthCentersLayer = created;
+        state.healthCentersCount = created.count;
+        updateHealthCentersCounter(created.count);
+
+        if (state.healthCentersVisible) {
+            healthCentersLayer.addTo(map);
+        }
     }
 
     function renderChoropleth(featureCollection) {
@@ -423,10 +489,73 @@ export async function createCentinelaMap(container, options = {}) {
         }
     }
 
+    function setHealthCentersVisible(visible) {
+        state.healthCentersVisible = Boolean(visible);
+        syncToggleButton(healthCentersToggle, state.healthCentersVisible);
+
+        if (!healthCentersLayer) {
+            return;
+        }
+
+        if (state.healthCentersVisible) {
+            healthCentersLayer.addTo(map);
+        } else {
+            healthCentersLayer.remove();
+        }
+    }
+
     syncToggleButton(choroplethToggle, state.choroplethVisible);
     syncToggleButton(heatmapToggle, state.heatmapVisible);
+    syncToggleButton(healthCentersToggle, state.healthCentersVisible);
+    updateHealthCentersCounter(0);
     updateHeatmapSummaryUi(state.heatmapSummary);
     updateHoverPanel(null);
+
+    async function loadHealthCenters() {
+        if (state.destroyed || !config.healthCentersEndpoint || !fetchImpl) {
+            return state.lastHealthCentersCollection;
+        }
+
+        try {
+            const response = await fetchImpl(config.healthCentersEndpoint, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const payload = await response.json();
+            if (!isValidFeatureCollection(payload)) {
+                throw new Error('Respuesta GeoJSON de CAPS inválida');
+            }
+
+            if (state.destroyed) {
+                return null;
+            }
+
+            renderHealthCenters(payload);
+            writeCachedGeoJson(storage, payload, HEALTH_CENTERS_CACHE_KEY);
+            return payload;
+        } catch {
+            if (state.destroyed) {
+                return null;
+            }
+
+            const cached = readCachedGeoJson(storage, HEALTH_CENTERS_CACHE_KEY);
+            if (cached) {
+                renderHealthCenters(cached.data);
+                return cached.data;
+            }
+
+            return null;
+        }
+    }
 
     async function loadNeighborhoods() {
         if (state.destroyed) {
@@ -531,7 +660,13 @@ export async function createCentinelaMap(container, options = {}) {
     };
 
     const onRefresh = () => {
-        void loadNeighborhoods();
+        void Promise.all([loadNeighborhoods(), loadHealthCenters()]);
+    };
+
+    const onRealtimeEpidemiology = () => {
+        if (!state.destroyed) {
+            void loadNeighborhoods();
+        }
     };
 
     const onToggleChoropleth = () => {
@@ -546,11 +681,19 @@ export async function createCentinelaMap(container, options = {}) {
         }
     };
 
+    const onToggleHealthCenters = () => {
+        if (!state.destroyed) {
+            setHealthCentersVisible(!state.healthCentersVisible);
+        }
+    };
+
     recenterButton?.addEventListener('click', onRecenter);
     refreshButton?.addEventListener('click', onRefresh);
     retryButton?.addEventListener('click', onRefresh);
     choroplethToggle?.addEventListener('click', onToggleChoropleth);
     heatmapToggle?.addEventListener('click', onToggleHeatmap);
+    healthCentersToggle?.addEventListener('click', onToggleHealthCenters);
+    globalThis.window?.addEventListener?.('centinela:epidemiology-updated', onRealtimeEpidemiology);
 
     const controller = {
         map,
@@ -560,7 +703,11 @@ export async function createCentinelaMap(container, options = {}) {
             riskSummary: { ...state.riskSummary },
             heatmapSummary: { ...state.heatmapSummary },
         }),
-        reload: loadNeighborhoods,
+        reload: async () => {
+            const [neighborhoods] = await Promise.all([loadNeighborhoods(), loadHealthCenters()]);
+            return neighborhoods;
+        },
+        reloadHealthCenters: loadHealthCenters,
         renderFeatureCollection: async (featureCollection) => {
             if (!isValidFeatureCollection(featureCollection) || state.destroyed) {
                 return false;
@@ -575,8 +722,16 @@ export async function createCentinelaMap(container, options = {}) {
             updateBanner(statusBanner, statusMessage, false);
             return true;
         },
+        renderHealthCenters: (featureCollection) => {
+            if (!isValidFeatureCollection(featureCollection) || state.destroyed) {
+                return false;
+            }
+            renderHealthCenters(featureCollection);
+            return true;
+        },
         setChoroplethVisible,
         setHeatmapVisible,
+        setHealthCentersVisible,
         recenter: onRecenter,
         destroy() {
             if (state.destroyed) {
@@ -588,8 +743,11 @@ export async function createCentinelaMap(container, options = {}) {
             retryButton?.removeEventListener('click', onRefresh);
             choroplethToggle?.removeEventListener('click', onToggleChoropleth);
             heatmapToggle?.removeEventListener('click', onToggleHeatmap);
+            healthCentersToggle?.removeEventListener('click', onToggleHealthCenters);
+            globalThis.window?.removeEventListener?.('centinela:epidemiology-updated', onRealtimeEpidemiology);
             resizeObserver?.disconnect();
             removeChoroplethLayer();
+            removeHealthCentersLayer();
             heatmapController?.destroy();
             heatmapController = null;
             map.remove();
@@ -599,7 +757,7 @@ export async function createCentinelaMap(container, options = {}) {
 
     activeControllers.set(container, controller);
 
-    await loadNeighborhoods();
+    await Promise.all([loadNeighborhoods(), loadHealthCenters()]);
 
     return controller;
 }

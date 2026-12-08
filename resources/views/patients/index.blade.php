@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Padrón de Pacientes">
     <x-slot name="header">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

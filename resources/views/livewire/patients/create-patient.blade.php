@@ -63,6 +63,16 @@
                     </div>
                 </div>
 
+                {{-- Aviso informativo de protección de datos personales (Ley N.º 25.326, art. 6 · H-09) --}}
+                <div role="note" aria-label="Aviso de protección de datos personales"
+                     class="rounded-xl border border-brand-turquesa/30 bg-brand-50/70 px-4 py-3 flex items-start gap-3">
+                    <x-icon name="shield-check" class="w-5 h-5 text-brand-petroleo shrink-0 mt-0.5" />
+                    <p class="text-xs text-ink-muted leading-relaxed">
+                        <strong class="text-ink">Protección de datos personales (Ley N.º 25.326, art. 6):</strong>
+                        los datos identificatorios y clínicos se registran exclusivamente para la atención sanitaria en este CAPS y permanecen resguardados localmente bajo secreto profesional (Ley N.º 26.529). Para vigilancia epidemiológica solo se remiten indicadores disociados sin identidad. El titular puede ejercer sus derechos de acceso, rectificación y actualización ante la Dirección del establecimiento.
+                    </p>
+                </div>
+
                 @if ($activeTriageId && $activeTriageTicket)
                     <div role="alert" class="rounded-xl border border-danger bg-danger/10 px-4 py-3 text-danger flex items-start gap-3">
                         <x-icon name="lock-closed" class="w-5 h-5 shrink-0 mt-0.5" />

@@ -56,12 +56,25 @@ class PrintTicketTest extends TestCase
             ->dispatch('triage-saved', triageId: $triage->id)
             ->assertSet('show', true)
             ->assertSee($numero)
-            ->assertSee('Marta Rodríguez')
-            ->assertSee('23456789')
+            ->assertSee('M. R.')
+            ->assertSee('***789')
+            ->assertDontSee('Marta Rodríguez')
+            ->assertDontSee('23456789')
             ->assertSee('San Miguel')
             ->assertSee($triage->created_at->timezone('America/Argentina/Cordoba')->format('d/m/Y H:i'))
             ->assertSee('60 min')
             ->assertSee('Lucía Gómez');
+    }
+
+    public function test_el_ticket_anonimiza_nombre_en_iniciales_y_dni_en_ultimos_tres_digitos_h10(): void
+    {
+        $this->assertSame('M. R.', PrintTicket::patientInitials('Marta', 'Rodríguez'));
+        $this->assertSame('M. J. D. L. C.', PrintTicket::patientInitials('María José', 'De La Cruz'));
+        $this->assertSame('—', PrintTicket::patientInitials('', ''));
+
+        $this->assertSame('***789', PrintTicket::maskedDni('23456789'));
+        $this->assertSame('***', PrintTicket::maskedDni('123'));
+        $this->assertSame('***', PrintTicket::maskedDni(null));
     }
 
     /**
@@ -129,7 +142,10 @@ class PrintTicketTest extends TestCase
             ->dispatch('triage-saved', triageId: $triage->id)
             ->assertSet('show', true)
             ->assertSee($numero)
-            ->assertSee('Marta Rodríguez')
+            ->assertSee('M. R.')
+            ->assertSee('***789')
+            ->assertDontSee('Marta Rodríguez')
+            ->assertDontSee('23456789')
             ->assertDontSee('Reclasificar prioridad (Override)');
 
         $componente->call('reclassify')

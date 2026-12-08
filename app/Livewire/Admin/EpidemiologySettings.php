@@ -6,6 +6,7 @@ namespace App\Livewire\Admin;
 
 use App\Exceptions\WeatherFetchException;
 use App\Models\EpidemiologySetting;
+use App\Services\Realtime\RealtimeBroadcaster;
 use App\Services\Weather\OpenMeteoService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -106,6 +107,8 @@ class EpidemiologySettings extends Component
 
         $this->statusType = 'success';
         $this->statusMessage = 'Parámetros epidemiológicos actualizados correctamente.';
+
+        app(RealtimeBroadcaster::class)->epidemiologyUpdated('settings');
     }
 
     public function restoreDefaults(): void
@@ -138,6 +141,8 @@ class EpidemiologySettings extends Component
                 'Serie meteorológica actualizada desde Open-Meteo (%d días sincronizados).',
                 $records->count(),
             );
+
+            app(RealtimeBroadcaster::class)->epidemiologyUpdated('weather_sync');
         } catch (WeatherFetchException|Throwable $exception) {
             Log::warning('Fallo en sincronización manual de Open-Meteo desde panel epidemiológico.', [
                 'error' => $exception->getMessage(),

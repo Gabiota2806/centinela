@@ -461,12 +461,17 @@ class ClinicalOverrideAuditTest extends TestCase
             ]);
         }
 
-        // 4. cascadeOnDelete en nivel de base de datos sobre triage_id al eliminar el triage padre
+        // 4. restrictOnDelete en nivel de base de datos sobre triage_id (Ley N.º 25.326 · H-11):
+        // impide eliminar un triage que posee registros inmutables en triage_audit_logs.
         $triageId = $triage->id;
         $auditLogId = $auditLog->id;
-        $triage->delete();
 
-        $this->assertDatabaseMissing('triages', ['id' => $triageId]);
-        $this->assertDatabaseMissing('triage_audit_logs', ['id' => $auditLogId]);
+        try {
+            DB::transaction(fn () => $triage->delete());
+            $this->fail('PostgreSQL debía rechazar el borrado físico de un triage con auditoría (restrictOnDelete · H-11).');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('triages', ['id' => $triageId]);
+            $this->assertDatabaseHas('triage_audit_logs', ['id' => $auditLogId]);
+        }
     }
 }

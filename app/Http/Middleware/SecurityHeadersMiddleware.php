@@ -109,6 +109,15 @@ class SecurityHeadersMiddleware
             ]));
         }
 
+        $reverbOrigins = $this->resolveReverbOrigins();
+
+        if ($reverbOrigins !== null) {
+            $directives['connect-src'] = array_values(array_unique([
+                ...($directives['connect-src'] ?? ["'self'"]),
+                ...$reverbOrigins,
+            ]));
+        }
+
         $serialized = [];
 
         foreach ($directives as $directive => $sources) {
@@ -173,6 +182,39 @@ class SecurityHeadersMiddleware
         return [
             "{$scheme}://{$host}{$port}",
             "{$wsScheme}://{$host}{$port}",
+        ];
+    }
+
+    /**
+     * Habilita dinámicamente el origen WebSocket de Laravel Reverb en connect-src
+     * solo cuando el broadcaster activo es `reverb`.
+     *
+     * @return list<string>|null
+     */
+    private function resolveReverbOrigins(): ?array
+    {
+        if (config('broadcasting.default') !== 'reverb') {
+            return null;
+        }
+
+        $host = trim((string) config('centinela.reverb_client.host', ''));
+        if ($host === '') {
+            return null;
+        }
+
+        $scheme = strtolower(trim((string) config('centinela.reverb_client.scheme', 'http')));
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            $scheme = 'http';
+        }
+
+        $port = (int) config('centinela.reverb_client.port', $scheme === 'https' ? 443 : 8080);
+        $isDefaultPort = ($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80);
+        $portSuffix = ($port > 0 && ! $isDefaultPort) ? ":{$port}" : '';
+        $wsScheme = $scheme === 'https' ? 'wss' : 'ws';
+
+        return [
+            "{$wsScheme}://{$host}{$portSuffix}",
+            "{$scheme}://{$host}{$portSuffix}",
         ];
     }
 

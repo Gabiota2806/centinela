@@ -10,5 +10,5 @@
     @if ($active) aria-current="page" @endif
     :class="collapsed && 'lg:justify-center lg:px-0'">
     <x-icon :name="$icon" />
-    <span :class="collapsed && 'lg:sr-only'">{{ $label }}</span>
+    <span class="truncate whitespace-nowrap" :class="collapsed && 'lg:sr-only'">{{ $label }}</span>
 </a>

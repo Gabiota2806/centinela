@@ -34,7 +34,7 @@ class LeafletMapComponentTest extends TestCase
     {
         $user = User::factory()->{$roleState}()->create();
 
-        $response = $this->actingAs($user)->get('/dashboard');
+        $response = $this->actingAs($user)->get('/inicio');
 
         $response->assertOk()
             ->assertSee('data-centinela-map', false)
@@ -43,6 +43,9 @@ class LeafletMapComponentTest extends TestCase
             ->assertSee('data-center-lng="-58.17"', false)
             ->assertSee('data-zoom="13"', false)
             ->assertSee('data-endpoint="/api/v1/geo/neighborhoods"', false)
+            ->assertSee('data-health-centers-endpoint="/api/v1/geo/health-centers"', false)
+            ->assertSee('data-layer-toggle="health-centers"', false)
+            ->assertSee('data-health-centers-count', false)
             ->assertSee('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', false)
             ->assertSee('Mapa Epidemiológico de Formosa Capital');
     }
@@ -51,7 +54,7 @@ class LeafletMapComponentTest extends TestCase
     {
         $admission = User::factory()->admission()->create();
 
-        $response = $this->actingAs($admission)->get('/dashboard');
+        $response = $this->actingAs($admission)->get('/inicio');
 
         $response->assertOk()
             ->assertDontSee('data-centinela-map', false)
@@ -61,7 +64,7 @@ class LeafletMapComponentTest extends TestCase
 
     public function test_invitado_no_autenticado_es_redirigido_al_login(): void
     {
-        $this->get('/dashboard')->assertRedirect('/login');
+        $this->get('/inicio')->assertRedirect('/ingresar');
     }
 
     public function test_el_componente_leaflet_map_permite_configuracion_personalizada_y_aislamiento_visual(): void
@@ -93,7 +96,7 @@ class LeafletMapComponentTest extends TestCase
     public function test_el_visor_es_offline_first_sin_cdns_externos_ni_emojis(): void
     {
         $director = User::factory()->director()->create();
-        $html = $this->actingAs($director)->get('/dashboard')->assertOk()->getContent();
+        $html = $this->actingAs($director)->get('/inicio')->assertOk()->getContent();
 
         $this->assertIsString($html);
         $this->assertStringNotContainsString('unpkg.com', $html);

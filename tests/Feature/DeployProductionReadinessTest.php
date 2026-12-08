@@ -19,18 +19,22 @@ class DeployProductionReadinessTest extends TestCase
     {
         $this->seed(DemoSeeder::class);
         $firstNeighborhoodCount = DB::table('neighborhoods')->count();
+        $firstHealthCenterCount = DB::table('health_centers')->count();
 
         $this->seed(DemoSeeder::class);
 
-        $this->assertSame(4, User::count());
+        $this->assertSame(5, User::count());
         $this->assertGreaterThan(0, $firstNeighborhoodCount);
         $this->assertSame($firstNeighborhoodCount, DB::table('neighborhoods')->count());
+        $this->assertSame(17, $firstHealthCenterCount);
+        $this->assertSame($firstHealthCenterCount, DB::table('health_centers')->count());
 
         $expectedRoles = [
             'admision@centinela.local' => UserRole::ADMISSION,
             'triage@centinela.local' => UserRole::TRIAGE_NURSE,
             'medico@centinela.local' => UserRole::DOCTOR,
             'director@centinela.local' => UserRole::DIRECTOR,
+            'admin@centinela.local' => UserRole::ADMIN,
         ];
 
         foreach ($expectedRoles as $email => $role) {
@@ -47,9 +51,9 @@ class DeployProductionReadinessTest extends TestCase
             'X-Forwarded-Proto' => 'https',
             'X-Forwarded-Host' => 'caps.centinela.example',
             'X-Forwarded-Port' => '443',
-        ])->get('/dashboard');
+        ])->get('/inicio');
 
-        $response->assertRedirect('https://caps.centinela.example/login');
+        $response->assertRedirect('https://caps.centinela.example/ingresar');
     }
 
     public function test_production_compose_files_isolate_caps_and_hub_networks_without_db_ports(): void

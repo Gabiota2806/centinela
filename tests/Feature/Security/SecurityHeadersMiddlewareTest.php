@@ -19,23 +19,23 @@ class SecurityHeadersMiddlewareTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * @return array<string, array{string}>
+     * @return array<string, array{string, int}>
      */
     public static function rutasPublicas(): array
     {
         return [
-            'inicio' => ['/'],
-            'login' => ['/login'],
-            'recuperar contraseña' => ['/forgot-password'],
+            'inicio' => ['/', 302],
+            'login' => ['/ingresar', 200],
+            'recuperar contraseña' => ['/recuperar-contrasena', 200],
         ];
     }
 
     #[DataProvider('rutasPublicas')]
-    public function test_rutas_publicas_emiten_cabeceras_de_seguridad_owasp(string $ruta): void
+    public function test_rutas_publicas_emiten_cabeceras_de_seguridad_owasp(string $ruta, int $estadoEsperado): void
     {
         $response = $this->get($ruta);
 
-        $response->assertOk();
+        $response->assertStatus($estadoEsperado);
         $this->assertSecurityHeadersPresent($response);
     }
 
@@ -43,7 +43,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
     {
         $director = User::factory()->director()->create();
 
-        foreach (['/dashboard', '/pacientes', '/triage', '/consultas', '/epidemiologia/configuracion'] as $ruta) {
+        foreach (['/inicio', '/pacientes', '/triage', '/consultas', '/epidemiologia/configuracion'] as $ruta) {
             $response = $this->actingAs($director)->get($ruta);
 
             $response->assertOk();
@@ -66,7 +66,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
 
     public function test_hsts_se_omite_en_http_y_se_emite_en_https_o_cuando_esta_forzado(): void
     {
-        $httpResponse = $this->get('/login');
+        $httpResponse = $this->get('/ingresar');
         $httpResponse->assertHeaderMissing('Strict-Transport-Security');
 
         $httpsResponse = $this->get('https://centinela.caps.local/login');
@@ -76,7 +76,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
         );
 
         config()->set('security.hsts.force', true);
-        $forcedResponse = $this->get('/login');
+        $forcedResponse = $this->get('/ingresar');
         $forcedResponse->assertHeader(
             'Strict-Transport-Security',
             'max-age=31536000; includeSubDomains',
@@ -85,7 +85,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
 
     public function test_csp_protege_contra_framing_objetos_y_no_expone_vite_hmr_fuera_de_local(): void
     {
-        $response = $this->get('/login');
+        $response = $this->get('/ingresar');
         $csp = (string) $response->headers->get('Content-Security-Policy');
 
         $this->assertStringContainsString("default-src 'self'", $csp);
@@ -101,7 +101,7 @@ class SecurityHeadersMiddlewareTest extends TestCase
     public function test_middleware_elimina_cabecera_x_powered_by_de_fingerprinting(): void
     {
         $middleware = new SecurityHeadersMiddleware;
-        $request = Request::create('/login', 'GET');
+        $request = Request::create('/ingresar', 'GET');
 
         $response = $middleware->handle($request, static function (): Response {
             return new Response('ok', 200, ['X-Powered-By' => 'PHP/8.5.12']);

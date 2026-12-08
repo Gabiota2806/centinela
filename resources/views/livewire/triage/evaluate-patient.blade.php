@@ -8,6 +8,11 @@
 @endphp
 
 <div class="space-y-6 scroll-mt-24"
+     wire:poll.30s="refreshTriageLists"
+     data-centinela-ws-channel="caps.clinical-queue"
+     data-centinela-ws-visibility="private"
+     data-centinela-ws-event=".clinical-queue.updated"
+     data-centinela-ws-livewire-event="realtime-clinical-queue"
      x-data
      x-on:triage-saved.window="$el.scrollIntoView({ block: 'start' })"
      x-on:triage-edit-started.window="document.getElementById('triage-evaluation-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })">

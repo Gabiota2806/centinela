@@ -19,7 +19,8 @@ use Tests\TestCase;
 
 /**
  * Pruebas unitarias de disociación irreversible y anonimización (Ley N° 25.326).
- * Referencia: docs/specs/00_contracts.md §4.1 y §5; docs/specs/geo/spec.md RF-GEO-04.
+ * Referencia: docs/specs/00_contracts.md §4.1 y §5; docs/specs/geo/spec.md RF-GEO-04;
+ * docs/compliance/ley_25326_audit.md (Hallazgos H-06 y H-07).
  */
 class AnonymizerServiceTest extends TestCase
 {
@@ -35,7 +36,7 @@ class AnonymizerServiceTest extends TestCase
 
     public function test_build_payload_cumple_contrato_estricto_y_excluye_toda_pii(): void
     {
-        $referenceDate = CarbonImmutable::parse('2026-11-24 15:30:00', 'America/Argentina/Cordoba');
+        $referenceDate = CarbonImmutable::parse('2026-11-24 15:30:47', 'America/Argentina/Cordoba');
         Carbon::setTestNow($referenceDate);
 
         try {
@@ -58,10 +59,10 @@ class AnonymizerServiceTest extends TestCase
 
             $triage = new Triage([
                 'patient_id' => 99,
-                'symptoms' => 'Paciente Juan Pérez DNI 38123456 refiere fiebre mialgias cefalea intensa',
+                'symptoms' => 'Paciente Juan Pérez DNI 38123456 vive con su hija Carla tel 3704 55 1199',
                 'vital_signs' => [
                     'temperature' => 39.2,
-                    'discriminators' => ['fiebre', 'mialgias', 'cefalea'],
+                    'discriminators' => ['dengue_suspicion', 'headache', 'myalgia'],
                 ],
                 'algorithmic_priority' => TriagePriority::YELLOW,
                 'final_priority' => TriagePriority::YELLOW,
@@ -100,9 +101,10 @@ class AnonymizerServiceTest extends TestCase
             $this->assertSame('adulto', $payload['age_group']);
             $this->assertSame('yellow', $payload['triage_priority']);
             $this->assertSame('sospecha_dengue', $payload['presumptive_diagnosis']);
-            $this->assertSame('fiebre_mialgias_cefalea', $payload['symptoms_summary']);
-            $this->assertSame(39.2, $payload['temperature_c']);
-            $this->assertStringEndsWith('-03:00', $payload['recorded_at']);
+            $this->assertSame('dengue_suspicion_headache_myalgia', $payload['symptoms_summary']);
+            // H-07: temperatura redondeada a 0,5 °C y fecha truncada al inicio del día
+            $this->assertSame(39.0, $payload['temperature_c']);
+            $this->assertSame('2026-11-24T00:00:00-03:00', $payload['recorded_at']);
 
             // Garantía Ley N° 25.326: ninguna clave ni valor identificatorio en el JSON final
             $forbiddenKeys = [
@@ -122,12 +124,99 @@ class AnonymizerServiceTest extends TestCase
             }
 
             $serialized = json_encode($payload, JSON_THROW_ON_ERROR);
-            foreach (['38123456', 'Juan', 'Pérez', '4998877', '25 de Mayo', '1990-05-10'] as $piiValue) {
+            foreach (['38123456', 'Juan', 'Pérez', 'Carla', '1199', '4998877', '25 de Mayo', '1990-05-10'] as $piiValue) {
                 $this->assertStringNotContainsString($piiValue, $serialized);
             }
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_catalogo_cerrado_nunca_filtra_texto_libre_ni_nombres_de_terceros_h06(): void
+    {
+        $neighborhood = new Neighborhood;
+        $neighborhood->id = 7;
+        $neighborhood->name = 'Guadalupe';
+
+        $patient = new Patient([
+            'dni' => '31222333',
+            'first_name' => 'Rosa',
+            'last_name' => 'Maidana',
+            'birth_date' => '1980-04-12',
+            'neighborhood_id' => 7,
+        ]);
+        $patient->setRelation('neighborhood', $neighborhood);
+
+        // Sin discriminadores marcados, pero con texto libre lleno de nombres de terceros y teléfonos en grupos cortos
+        $triageWithVitals = new Triage([
+            'symptoms' => 'Vive con su hija Carla Benítez, llamar al 3704 55 1199 o a su vecino Roberto',
+            'vital_signs' => [
+                'temperature' => 38.8,
+                'spo2' => 91,
+                'discriminators' => ['texto_no_catalogado_carla'],
+            ],
+            'algorithmic_priority' => TriagePriority::ORANGE,
+            'final_priority' => TriagePriority::ORANGE,
+            'status' => TriageStatus::COMPLETED,
+        ]);
+        $triageWithVitals->setRelation('patient', $patient);
+
+        $consultation = new Consultation([
+            'diagnosis' => 'sindrome_febril_inespecifico',
+            'status' => ConsultationStatus::COMPLETED,
+            'completed_at' => CarbonImmutable::parse('2026-11-24 18:42:19', 'America/Argentina/Cordoba'),
+        ]);
+
+        $payload = $this->service->buildPayload($consultation, $triageWithVitals);
+
+        $this->assertSame('fiebre_alta_hipoxemia_moderada', $payload['symptoms_summary']);
+        $this->assertStringNotContainsString('carla', strtolower($payload['symptoms_summary']));
+        $this->assertStringNotContainsString('roberto', strtolower($payload['symptoms_summary']));
+        $this->assertStringNotContainsString('1199', $payload['symptoms_summary']);
+
+        // Sin discriminadores y con signos vitales normales -> fallback canónico del catálogo cerrado
+        $triageSinHallazgos = new Triage([
+            'symptoms' => 'Traído por su hermano Martín domicilio Belgrano 44',
+            'vital_signs' => ['temperature' => 36.6, 'spo2' => 99],
+            'algorithmic_priority' => TriagePriority::BLUE,
+            'final_priority' => TriagePriority::BLUE,
+            'status' => TriageStatus::COMPLETED,
+        ]);
+        $triageSinHallazgos->setRelation('patient', $patient);
+
+        $payloadSinHallazgos = $this->service->buildPayload($consultation, $triageSinHallazgos);
+        $this->assertSame(AnonymizerService::DEFAULT_SYMPTOMS_SUMMARY, $payloadSinHallazgos['symptoms_summary']);
+        $this->assertStringNotContainsString('martin', strtolower($payloadSinHallazgos['symptoms_summary']));
+    }
+
+    public function test_generaliza_cuasi_identificadores_fecha_diaria_y_temperatura_media_decima_h07(): void
+    {
+        $this->assertSame(39.0, $this->service->normalizeTemperature(39.2));
+        $this->assertSame(39.5, $this->service->normalizeTemperature(39.3));
+        $this->assertSame(38.5, $this->service->normalizeTemperature(38.74));
+        $this->assertSame(39.0, $this->service->normalizeTemperature(38.75));
+        $this->assertSame(34.0, $this->service->normalizeTemperature(34.1));
+        $this->assertSame(43.0, $this->service->normalizeTemperature(42.9));
+        $this->assertNull($this->service->normalizeTemperature(33.9));
+        $this->assertNull($this->service->normalizeTemperature(43.1));
+
+        $triage = new Triage([
+            'vital_signs' => ['temperature' => 39.3, 'discriminators' => ['dengue_suspicion' => true]],
+            'algorithmic_priority' => TriagePriority::YELLOW,
+            'final_priority' => TriagePriority::YELLOW,
+            'status' => TriageStatus::COMPLETED,
+        ]);
+        $consultation = new Consultation([
+            'diagnosis' => 'sospecha_dengue',
+            'status' => ConsultationStatus::COMPLETED,
+            'completed_at' => CarbonImmutable::parse('2026-11-24 22:17:59', 'America/Argentina/Cordoba'),
+        ]);
+
+        $payload = $this->service->buildPayload($consultation, $triage);
+
+        $this->assertSame(39.5, $payload['temperature_c']);
+        $this->assertSame('2026-11-24T00:00:00-03:00', $payload['recorded_at']);
+        $this->assertSame('dengue_suspicion', $payload['symptoms_summary']);
     }
 
     public function test_clasifica_correctamente_todos_los_grupos_etarios_en_bordes(): void
@@ -182,6 +271,7 @@ class AnonymizerServiceTest extends TestCase
         $this->assertSame('otro_clinico', $payload['presumptive_diagnosis']);
         $this->assertNull($payload['temperature_c']);
         $this->assertSame('mayor', $payload['age_group']);
+        $this->assertSame(AnonymizerService::DEFAULT_SYMPTOMS_SUMMARY, $payload['symptoms_summary']);
         $this->assertStringNotContainsString('40111222', $payload['symptoms_summary']);
         $this->assertStringNotContainsString('maria', $payload['symptoms_summary']);
         $this->assertStringNotContainsString('gomez', $payload['symptoms_summary']);

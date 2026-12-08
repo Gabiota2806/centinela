@@ -23,7 +23,9 @@
         "@laravel/multiplex": "^0.4.1"
     },
     "dependencies": {
+        "laravel-echo": "^2.6.3",
         "leaflet": "^1.9.4",
-        "leaflet.heat": "^1.0.1"
+        "leaflet.heat": "^1.0.1",
+        "pusher-js": "^8.6.0"
     }
 }

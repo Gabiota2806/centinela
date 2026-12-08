@@ -82,10 +82,12 @@ function createFakeContainer(dataset = {}) {
     const retryButton = createFakeElement();
     const choroplethToggle = createFakeElement();
     const heatmapToggle = createFakeElement();
+    const healthCentersToggle = createFakeElement();
     const hoverPanel = createFakeElement();
     const riskCountLow = createFakeElement();
     const riskCountModerate = createFakeElement();
     const riskCountHigh = createFakeElement();
+    const healthCentersCount = createFakeElement();
     const heatmapFebrileTotal = createFakeElement();
     const heatmapLegend = createFakeElement();
 
@@ -99,10 +101,12 @@ function createFakeContainer(dataset = {}) {
         '[data-map-retry]': retryButton,
         '[data-layer-toggle="choropleth"]': choroplethToggle,
         '[data-layer-toggle="heatmap"]': heatmapToggle,
+        '[data-layer-toggle="health-centers"]': healthCentersToggle,
         '[data-map-hover-panel]': hoverPanel,
         '[data-risk-count="low"]': riskCountLow,
         '[data-risk-count="moderate"]': riskCountModerate,
         '[data-risk-count="high"]': riskCountHigh,
+        '[data-health-centers-count]': healthCentersCount,
         '[data-heatmap-febrile-total]': heatmapFebrileTotal,
         '[data-heatmap-legend]': heatmapLegend,
     };
@@ -124,6 +128,9 @@ function createFakeLeaflet() {
         tileLayerAdded: false,
         geoJsonAdded: 0,
         geoJsonRemoved: 0,
+        healthCentersAdded: 0,
+        healthCentersRemoved: 0,
+        markersCreated: 0,
     };
 
     const tileHandlers = new Map();
@@ -183,6 +190,36 @@ function createFakeLeaflet() {
                 resetStyle() {},
             };
         },
+        layerGroup() {
+            const layers = [];
+            return {
+                layers,
+                addLayer(layer) {
+                    layers.push(layer);
+                    return this;
+                },
+                addTo() {
+                    calls.healthCentersAdded += 1;
+                    return this;
+                },
+                remove() {
+                    calls.healthCentersRemoved += 1;
+                },
+            };
+        },
+        divIcon(options) {
+            return { options };
+        },
+        marker(latlng, options) {
+            calls.markersCreated += 1;
+            return {
+                latlng,
+                options,
+                bindTooltip() { return this; },
+                bindPopup() { return this; },
+                on() { return this; },
+            };
+        },
     };
 
     return { leaflet, calls, mapInstance, tileLayerInstance };
@@ -230,10 +267,36 @@ const SAMPLE_COLLECTION = {
     ],
 };
 
+const SAMPLE_HEALTH_CENTERS = {
+    type: 'FeatureCollection',
+    features: [
+        {
+            type: 'Feature',
+            id: 1,
+            geometry: {
+                type: 'Point',
+                coordinates: [-58.219674, -26.194632],
+            },
+            properties: {
+                id: 1,
+                code: 'CAPS-CODDA-01',
+                name: 'Centro de Salud Dr. Luis María Codda',
+                address: 'Corrientes y Calle 5.ª',
+                neighborhood_id: 67,
+                neighborhood_name: 'Liborsi',
+                latitude: -26.194632,
+                longitude: -58.219674,
+                is_local_node: true,
+            },
+        },
+    ],
+};
+
 test('DEFAULT_MAP_CONFIG centra el mapa en Formosa Capital con zoom 13 y tiles OSM', () => {
     assert.deepEqual(DEFAULT_MAP_CONFIG.center, [-26.18, -58.17]);
     assert.equal(DEFAULT_MAP_CONFIG.zoom, 13);
     assert.equal(DEFAULT_MAP_CONFIG.endpoint, '/api/v1/geo/neighborhoods');
+    assert.equal(DEFAULT_MAP_CONFIG.healthCentersEndpoint, '/api/v1/geo/health-centers');
     assert.match(DEFAULT_MAP_CONFIG.tileUrl, /tile\.openstreetmap\.org/);
 });
 
@@ -287,7 +350,7 @@ test('createCentinelaMap inicializa Leaflet sobre OSM, consulta el endpoint y gu
             ok: true,
             status: 200,
             async json() {
-                return SAMPLE_COLLECTION;
+                return url.includes('health-centers') ? SAMPLE_HEALTH_CENTERS : SAMPLE_COLLECTION;
             },
         };
     };
@@ -302,13 +365,25 @@ test('createCentinelaMap inicializa Leaflet sobre OSM, consulta el endpoint y gu
     assert.equal(calls.mapInit.options.zoom, 13);
     assert.equal(calls.tileLayerAdded, true);
     assert.equal(calls.tileLayer.url, DEFAULT_MAP_CONFIG.tileUrl);
-    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls.length, 2);
     assert.equal(fetchCalls[0].url, '/api/v1/geo/neighborhoods');
+    assert.equal(fetchCalls[1].url, '/api/v1/geo/health-centers');
     assert.equal(fetchCalls[0].options.credentials, 'same-origin');
     assert.equal(fetchCalls[0].options.headers.Accept, 'application/json');
     assert.equal(controller.getState().status, 'online');
     assert.equal(controller.getState().featureCount, 1);
+    assert.equal(controller.getState().healthCentersCount, 1);
+    assert.equal(root.refs['[data-health-centers-count]'].textContent, '1');
+    assert.equal(calls.healthCentersAdded, 1);
     assert.ok(storage.getItem(GEO_CACHE_KEY));
+
+    // Conmutar capa CAPS OFF y ON
+    root.refs['[data-layer-toggle="health-centers"]'].trigger('click');
+    assert.equal(controller.getState().healthCentersVisible, false);
+    assert.equal(calls.healthCentersRemoved, 1);
+    root.refs['[data-layer-toggle="health-centers"]'].trigger('click');
+    assert.equal(controller.getState().healthCentersVisible, true);
+    assert.equal(calls.healthCentersAdded, 2);
 
     root.refs['[data-map-recenter]'].trigger('click');
     assert.equal(calls.setView.length, 1);
@@ -317,6 +392,7 @@ test('createCentinelaMap inicializa Leaflet sobre OSM, consulta el endpoint y gu
 
     controller.destroy();
     assert.equal(calls.removed, true);
+    assert.equal(calls.healthCentersRemoved, 2);
 });
 
 test('createCentinelaMap degrada sin fallos ante error HTTP o desconexión y usa caché local si existe', async () => {

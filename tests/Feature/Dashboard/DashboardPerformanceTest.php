@@ -55,7 +55,7 @@ class DashboardPerformanceTest extends TestCase
         DB::enableQueryLog();
         $inicio = hrtime(true);
 
-        $this->actingAs($usuario)->get('/dashboard')->assertOk();
+        $this->actingAs($usuario)->get('/inicio')->assertOk();
 
         $ms = (hrtime(true) - $inicio) / 1e6;
         $queries = count(DB::getQueryLog());

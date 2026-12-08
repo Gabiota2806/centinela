@@ -106,6 +106,71 @@ class GeoSpatialController extends Controller
         ]);
     }
 
+    /**
+     * Retorna la capa GeoJSON de Centros de Atención Primaria de la Salud (CAPS) de Formosa Capital.
+     *
+     * Incluye coordenadas puntuales, barrio asociado e indicador `is_local_node` para destacar
+     * la sede del nodo local configurado en CENTINELA_CAPS_CODE, sin exponer PII (Ley N.º 25.326).
+     */
+    public function healthCenters(): JsonResponse
+    {
+        $localCapsCode = strtoupper(trim((string) config('centinela.caps_code', 'CAPS-CODDA-01')));
+
+        $rows = DB::select(
+            'SELECT
+                hc.id,
+                hc.code,
+                hc.name,
+                hc.address,
+                hc.neighborhood_id,
+                n.name AS neighborhood_name,
+                COALESCE(ST_Y(hc.location), hc.latitude)::float AS lat,
+                COALESCE(ST_X(hc.location), hc.longitude)::float AS lng,
+                ST_AsGeoJSON(
+                    COALESCE(hc.location, ST_SetSRID(ST_MakePoint(hc.longitude, hc.latitude), 4326))
+                ) AS geometry_geojson
+            FROM health_centers hc
+            LEFT JOIN neighborhoods n ON n.id = hc.neighborhood_id
+            ORDER BY hc.name ASC'
+        );
+
+        $features = [];
+
+        foreach ($rows as $row) {
+            $geometry = is_string($row->geometry_geojson)
+                ? json_decode($row->geometry_geojson, true, 512, JSON_THROW_ON_ERROR)
+                : [
+                    'type' => 'Point',
+                    'coordinates' => [round((float) $row->lng, 6), round((float) $row->lat, 6)],
+                ];
+
+            $id = (int) $row->id;
+            $code = (string) $row->code;
+
+            $features[] = [
+                'type' => 'Feature',
+                'id' => $id,
+                'geometry' => $geometry,
+                'properties' => [
+                    'id' => $id,
+                    'code' => $code,
+                    'name' => (string) $row->name,
+                    'address' => $row->address !== null ? (string) $row->address : null,
+                    'neighborhood_id' => $row->neighborhood_id !== null ? (int) $row->neighborhood_id : null,
+                    'neighborhood_name' => $row->neighborhood_name !== null ? (string) $row->neighborhood_name : null,
+                    'latitude' => round((float) $row->lat, 6),
+                    'longitude' => round((float) $row->lng, 6),
+                    'is_local_node' => strtoupper(trim($code)) === $localCapsCode,
+                ],
+            ];
+        }
+
+        return response()->json([
+            'type' => 'FeatureCollection',
+            'features' => $features,
+        ]);
+    }
+
     private function normalizeRiskLevel(mixed $raw): string
     {
         $normalized = strtolower(trim((string) $raw));
