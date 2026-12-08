@@ -1,25 +1,31 @@
 # 🌐 Especificación Técnica Global: Centinela
 
+| Versión Spec | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Actualización final: **5 roles** (`UserRole::ADMIN` en `/personal`), **2FA TOTP obligatorio**, WebSockets **Laravel Reverb**, `/sala-de-espera` pública sin PII, `17` CAPS + `113` barrios, `18` tablas, enlace relativo a `database_dictionary.md` y portal `docs/README.md` |
+| **`v1.0.0`** | 2026-11-18 | Equipo Centinela | Convenciones base Sprints 1–8 y gobernanza `CEN-xxx` |
+
 ## 1. Arquitectura General y Topología
 - **Nombre del Sistema:** Centinela (Sistema de Gestión de Triage Digital y Alerta Temprana Epidemiológica para CAPS)
 - **Institución:** UTN FRRe – Extensión Áulica Formosa Capital (IPP) / Red de Centros de Atención Primaria de la Salud (CAPS).
 - **Patrón Arquitectónico:** **Distribuida "Edge-to-Hub"**.
-  * **Nodo Periférico (Edge - Este Repositorio):** Laravel 13 con Livewire, Alpine.js y Tailwind CSS instalado en servidores locales de cada CAPS para funcionamiento offline-first.
-  * **Motor Central (Hub):** FastAPI (Python 3.12) con Scikit-learn para analítica geoespacial y correlación meteorológica (Open-Meteo).
-  * **Protocolo de Sincronización:** Outbox Pattern asíncrono con reintentos vía endpoint seguro `POST /api/v1/telemetry` autenticado con API Key (`X-CAPS-Key`). Los datos identificatorios del paciente nunca salen de la red local del CAPS (Ley N° 25.326).
-- **Entorno de Ejecución:** Contenerizado con Docker Compose (`centinela_app` con PHP 8.5.12, Composer 2.11.2, Node 26.13.0 y `centinela_postgis` con PostgreSQL 18 + PostGIS 3.7).
-- **Ramas Git:** Base de producción `main`, integración `develop`.
+  * **Nodo Periférico (Edge - Este Repositorio):** Laravel 13.45 con Livewire 4.4, Laravel Reverb 1.14 (WebSockets `wss://` sin PII), Alpine.js y Tailwind CSS instalados localmente para funcionamiento *offline-first* (incluyendo 2FA TOTP offline).
+  * **Motor Central (Hub):** FastAPI (Python 3.12) con Scikit-learn (`rf-v1.0`) para analítica geoespacial y correlación meteorológica (Open-Meteo).
+  * **Protocolo de Sincronización:** Outbox Pattern asíncrono con catálogo cerrado sin texto libre (`H-06`) vía `POST /api/v1/telemetry` autenticado con `X-CAPS-Key`. Los datos identificatorios nunca salen de la red local del CAPS (Ley N° 25.326).
+- **Entorno de Ejecución:** Contenerizado con Docker Compose (`centinela_app` con PHP 8.5.12, Composer 2.11.2, Node 26.13.0, `centinela_reverb` y `centinela_postgis` con PostgreSQL 18 + PostGIS 3.7) y topología productiva de 9 contenedores con Caddy 2 (`deploy/`).
+- **Ramas Git y Documentación:** Base de producción `main` (tags `v1.0.0`, `v1.1.0`), integración `develop`; portal maestro en [../README.md](../README.md).
 
 ---
 
 ## 2. Convenciones Transversales del Proyecto
 
-### A. Autenticación y Matriz RBAC (4 Roles)
-Implementado mediante Enums nativos de PHP 8.3 (`App\Enums\UserRole`) desacoplados con Laravel Policies y Gates:
-1. **Admisión / Mesa de Entrada**: Registro demográfico de pacientes junto con signos vitales iniciales y apertura de triage/guardia.
-2. **Enfermero de Triage (MTS)**: Admisión de pacientes, toma/edición de signos vitales, clasificación clínica Manchester (5 niveles de prioridad), seguimiento de espera/historial y reclasificación auditada.
-3. **Médico de Guardia**: Atención de la consulta médica, diagnóstico, prescripción y *Clinical Override*.
-4. **Autoridad Sanitaria / Director de CAPS**: Visualización epidemiológica agregada y métricas de atención.
+### A. Autenticación, 2FA y Matriz RBAC (5 Roles)
+Implementado mediante Enums nativos de PHP 8.3 (`App\Enums\UserRole`) desacoplados con Laravel Policies, Gates, **2FA TOTP RFC 6238 obligatorio en los 5 roles** y cierre definitivo de `/register` (`H-01` → `404`) y `/perfil` (`H-04` → `404`):
+1. **Admisión / Mesa de Entrada (`admission`)**: Registro demográfico de pacientes junto con signos vitales iniciales y apertura de triage/guardia.
+2. **Enfermero de Triage MTS (`triage_nurse`)**: Admisión de pacientes, toma/edición de signos vitales, clasificación clínica Manchester (5 niveles), seguimiento de espera/historial y reclasificación auditada.
+3. **Médico de Guardia (`doctor`)**: Atención de la consulta médica, diagnóstico, prescripción y *Clinical Override*.
+4. **Dirección de CAPS / Autoridad Sanitaria (`director`)**: Acceso operativo integral y visualización/configuración epidemiológica agregada.
+5. **Administrador del Sistema (`admin`)**: Gestión de personal del CAPS en `/personal` (alta con clave temporal, rol, reseteo de clave/2FA y baja lógica `deactivated_at` sin borrado físico).
 
 ### B. Protocolo Clínico de Triage (Manchester Triage System - MTS)
 - 5 niveles estandarizados por colores y tiempos objetivo de espera:
@@ -32,9 +38,9 @@ Implementado mediante Enums nativos de PHP 8.3 (`App\Enums\UserRole`) desacoplad
 
 ### C. Base de Datos y Persistencia Espacial
 - Motor: **PostgreSQL 18 + PostGIS 3.7** (`postgis/postgis:18-3.7`).
-- Tipos de geometrías espaciales: coordenadas de CAPS y geometrías poligonales de barrios de Formosa Capital en SRID 4326 con índices espaciales GIST.
-- Convención de nombres: tablas en plural snake_case (`patients`, `triages`, `consultations`, `neighborhoods`, `triage_audit_logs`).
-- Especificación formal del esquema y diagrama Entidad-Relación (ERD): ver [database_dictionary.md](file:///opt/lampp/htdocs/centinela/docs/database_dictionary.md).
+- Tipos de geometrías espaciales: coordenadas de **17 CAPS reales** (`health_centers`) y geometrías poligonales de **113 barrios oficiales** de Formosa Capital (`neighborhoods`) en SRID 4326 con índices espaciales GIST.
+- Convención de nombres: tablas en plural snake_case (**18 tablas**: `patients`, `triages`, `consultations`, `neighborhoods`, `health_centers`, `triage_audit_logs`, `weather_records`, `epidemiology_settings`, `outbox_telemetry_events`, `users`, etc.).
+- Especificación formal del esquema y diagrama Entidad-Relación (ERD): ver [database_dictionary.md](../database_dictionary.md).
 
 ### D. Frontend, Estilos e Iconografía
 - Ecosistema: **Laravel Blade + Livewire + Alpine.js**.
@@ -63,9 +69,9 @@ Implementado mediante Enums nativos de PHP 8.3 (`App\Enums\UserRole`) desacoplad
 | Módulo | Directorio de la Spec | Estado | Subtareas / HUs Asociadas |
 | :--- | :--- | :--- | :--- |
 | **Contratos Transversales** | `docs/specs/00_contracts.md` | *Congelado* | Sprints 4 a 7 (Edge ↔ Hub) |
-| **Autenticación y Roles** | `docs/specs/auth/spec.md` | *En Progreso* | `CEN-10`, `CEN-14`, `CEN-15`, `CEN-16` (Sprint 2), `CEN-73` (Sprint 4 Bugfix) |
-| **Design System y Layouts** | `docs/specs/ui/spec.md` | *Implementado* | `CEN-12` (Sprint 2) |
-| **Pacientes y Admisión** | `docs/specs/pacientes/spec.md` | *En Progreso* | `CEN-24`, `CEN-34`, `CEN-36` (Sprint 3), `CEN-72`–`CEN-78` (Sprint 4 Bugfix) |
-| **Triage MTS y Auditoría** | `docs/specs/triage/spec.md` | *En Progreso* | `CEN-24`, `CEN-25`, `CEN-35` a `CEN-41` (Sprint 3), `CEN-72`–`CEN-78` (Sprint 4 Bugfix) |
-| **Consultas Médicas** | `docs/specs/consultas/spec.md` | *En Progreso* | `CEN-26`, `CEN-27` (Sprint 4 Activo) |
-| **Geoespacial y Telemetría** | `docs/specs/geo/spec.md` | *En Progreso* | `CEN-28` a `CEN-31` (Sprints 5 a 7) |
+| **Autenticación, 2FA y Roles** | `docs/specs/auth/spec.md` | *Implementado (`v1.1.0`)* | 5 roles (`admin` en `/personal`), 2FA TOTP RFC 6238, localización ES y cierre `H-01`/`H-04` |
+| **Design System y Layouts** | `docs/specs/ui/spec.md` | *Implementado (`v1.1.0`)* | `CEN-12`, 3 modos de sidebar, `KioskLayout` y pack favicon |
+| **Pacientes y Admisión** | `docs/specs/pacientes/spec.md` | *Implementado (`v1.1.0`)* | `CEN-24`, `CEN-34`, `CEN-36`, `CEN-72`–`CEN-78`, aviso art. 6 y bloqueo atómico |
+| **Triage MTS y Auditoría** | `docs/specs/triage/spec.md` | *Implementado (`v1.1.0`)* | `CEN-24`, `CEN-25`, `CEN-35`–`CEN-41`, ticket `***DNI` (`H-10`) y trigger inmutable (`H-11`) |
+| **Consultas y Sala en Vivo** | `docs/specs/consultas/spec.md` | *Implementado (`v1.1.0`)* | `CEN-26`, `CEN-27`, WebSockets Reverb y `/sala-de-espera` pública sin PII |
+| **Geoespacial, ML y Telemetría** | `docs/specs/geo/spec.md` | *Implementado (`v1.1.0`)* | `CEN-28`–`CEN-31`, `113` barrios + `17` CAPS y catálogo cerrado `H-06`/`H-07` |

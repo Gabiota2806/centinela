@@ -1,10 +1,15 @@
 # Evaluación de Eficiencia Energética y Green Software
 
+| Versión Doc | Fecha | Autor / Rol | Resumen de cambios |
+| :---: | :---: | :--- | :--- |
+| **`v1.1.0`** | 2026-12-08 | Equipo Centinela | Actualización final: `Laravel 13.45.0`, **18 tablas / 41 índices**, bundle `812 KB`, medición real en VPS productiva (`9` contenedores en `~487 MiB`) e incorporación de Reverb *push* (`PR #39`) |
+| **`v1.0.0`** | 2026-11-28 | Enrique Maximiliano González | Medición basal Docker, planes `EXPLAIN ANALYZE`, presupuesto SQL $O(1)$ y cálculo SCI (`~1,04 gCO₂eq/episodio`) |
+
 - **Proyecto:** Centinela — Sistema de Gestión de Triage Digital y Alerta Temprana Epidemiológica (Nodo Edge CAPS)
 - **Marcos de Referencia:** Green Software Foundation (GSF — Principios de Ingeniería de Software Verde) e **ISO/IEC 21031** (*Software Carbon Intensity — SCI*)
-- **Fecha de Medición:** 2026-11-28
-- **Entorno Medido:** Contenedores Docker `centinela_app` (PHP `8.5.12` con OPcache, Laravel `13.38.0`, Livewire `4.4.8`, Node.js `26.13.0`) y `centinela_postgis` (PostgreSQL `18` + PostGIS `3.7`)
-- **Responsable:** Enrique Maximiliano González
+- **Fecha de Medición:** 2026-12-08 *(medición basal de desarrollo: 2026-11-28)*
+- **Entorno Medido:** Desarrollo en Docker (`centinela_app` con PHP `8.5.12` + OPcache, Laravel `13.45.0`, Livewire `4.4.8`, Reverb `1.14.0`, Node.js `26.13.0`, PostgreSQL `18` + PostGIS `3.7`) + **validación en producción sobre VPS DonWeb (`2 vCPU / 2 GB RAM`, 9 contenedores completos = `~487 MiB` RAM combinada)**.
+- **Responsable:** Enrique Maximiliano González *(línea base)* · Equipo Centinela *(actualización productiva `v1.1.0`)*
 
 ---
 
@@ -45,7 +50,7 @@ Medición obtenida mediante `docker stats --no-stream`:
 | `centinela_postgis` | PostgreSQL 18 + PostGIS 3.7 | `0.04%` | `43.71 MiB` | `1.14%` | `981 MB` |
 | **Total Nodo Edge** | **Stack Operativo Completo** | **`0.08%`** | **`158.51 MiB`** | **`4.14%`** | **`2.24 GB`** |
 
-**Interpretación de eficiencia de hardware (*Hardware Efficiency*):** El consumo de ~159 MiB de RAM permite reutilizar equipamiento de oficina o Mini-PCs de bajo consumo (4 GB RAM, 15 W TDP) ya existentes en los CAPS sin requerir adquisición de servidores dedicados, prolongando la vida útil del hardware y reduciendo emisiones incorporadas (*embodied carbon*).
+**Interpretación de eficiencia de hardware (*Hardware Efficiency*):** El consumo basal de ~159 MiB de RAM en desarrollo —y **`~487 MiB` combinados para los 9 contenedores completos de producción** (Caddy 2 + PostgreSQL/PostGIS Node/Hub + PHP-FPM + Nginx + Worker + Scheduler + Reverb + FastAPI ML) dentro de una VPS de apenas `2 GB` RAM— demuestra que es posible reutilizar equipamiento de oficina o infraestructura modesta sin requerir servidores sobredimensionados, reduciendo emisiones incorporadas (*embodied carbon*).
 
 ### 3.2. Perfilado de Pantallas Clínicas (Latencia, SQL, Payload y Memoria PHP)
 
@@ -53,18 +58,18 @@ Medición efectuada en `centinela_app` con usuario autenticado (`director`):
 
 | Ruta | Módulo | HTTP | Tiempo (ms) | Queries SQL | Tamaño HTML | Memoria Pico PHP | Escalabilidad SQL |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `/login` | Autenticación | `200` | `80.12 ms` | `3` | `8.15 KB` | `28.00 MiB` | $O(1)$ |
-| `/dashboard` | Panel Epidemiológico + Visor Mapa | `200` | `57.72 ms` | `4` | `31.62 KB` | `28.00 MiB` | $O(1)$ |
+| `/ingresar` *(antes `/login`)* | Autenticación | `200` | `80.12 ms` | `3` | `8.15 KB` | `28.00 MiB` | $O(1)$ |
+| `/inicio` *(antes `/dashboard`)* | Panel Epidemiológico + Visor Mapa | `200` | `57.72 ms` | `4` | `31.62 KB` | `28.00 MiB` | $O(1)$ |
 | `/pacientes` | Padrón de Pacientes (`PatientDirectory`) | `200` | `207.67 ms` | `7` | `34.70 KB` | `30.00 MiB` | $O(1)$ *(verificado)* |
 | `/triage` | Triage MTS (`EvaluatePatient` + modales) | `200` | `128.35 ms` | `13` | `52.62 KB` | `30.00 MiB` | $O(1)$ *(verificado)* |
 | `/consultas` | Cola Médica (`MedicalQueue`) | `200` | `119.31 ms` | `9` | `46.82 KB` | `32.00 MiB` | $O(1)$ *(verificado)* |
 | `/epidemiologia/configuracion` | Parámetros + Clima (`EpidemiologySettings`) | `200` | `98.74 ms` | `7` | `48.43 KB` | `32.00 MiB` | $O(1)$ *(verificado)* |
 
-*Nota:* Las mediciones incluyen la sobrecarga de hidratación inicial de Laravel/Livewire; las interacciones parciales posteriores vía AJAX Livewire transfieren únicamente diferencias JSON del componente afectado.
+*Nota:* Las mediciones incluyen la sobrecarga de hidratación inicial de Laravel/Livewire; las actualizaciones posteriores ocurren por evento *push* WebSocket vía Laravel Reverb o mediante diferencias JSON mínimas de Livewire.
 
 ### 3.3. Optimización de Consultas e Índices PostgreSQL 18 / PostGIS 3.7
 
-El esquema `centinela` mantiene **36 índices** activos sobre **17 tablas** (incluyendo índices B-Tree compuestos, únicos y espaciales GIST). Comparativa de planes reales con `EXPLAIN (ANALYZE, BUFFERS)`:
+El esquema `centinela` mantiene **41 índices** activos sobre **18 tablas** (incluyendo índices B-Tree compuestos, el índice único parcial `uq_triages_one_active_per_patient` sobre triages activos, y dos índices espaciales **GIST** en `neighborhoods` y `health_centers`). Comparativa de planes reales con `EXPLAIN (ANALYZE, BUFFERS)`:
 
 | Consulta Crítica | Escenario Evaluado | Con Índice (Plan Real) | Sin Índice (`Seq Scan` Forzado) | Mejora Medida |
 | :--- | :--- | :--- | :--- | :--- |
@@ -85,10 +90,11 @@ En la consulta de cola médica sobre 5.030 filas, el planificador eligió `triag
 | :--- | :--- | :---: | :--- |
 | Núcleo JS de aplicación | `app-*.js` | `2.0 KB` | Carga mínima en pantallas clínicas; cero frameworks SPA pesados. |
 | Hoja de estilos Tailwind CSS | `app-*.css` | `61.0 KB` | Purga estática de utilidades no utilizadas en compilación. |
-| Motor geoespacial Leaflet + Heatmap | `leaflet-src-*.js` (`146 KB`), `map-*.js` (`17 KB`), `HeatLayer-*.js` (`5.1 KB`), CSS (`12.6 KB`) | `180.7 KB` | **Lazy-loading dinámico** (`import('leaflet')`) exclusivamente en `/dashboard`; renderizado en `<canvas>` (`preferCanvas: true`) en lugar de DOM SVG masivo; caché cliente `localStorage` (`centinela.geo.neighborhoods.v1`). |
+| Motor geoespacial Leaflet + Heatmap + CAPS | `leaflet-src-*.js` (`146 KB`), `map-*.js` (`23 KB`), `HeatLayer-*.js` (`5.1 KB`), CSS (`14.4 KB`) | `~188.5 KB` | **Lazy-loading dinámico** (`import('leaflet')`) exclusivamente en `/inicio`; renderizado en `<canvas>` (`preferCanvas: true`) en lugar de DOM SVG masivo; capa de 17 CAPS y caché `localStorage` (`centinela.geo.neighborhoods.v1`). |
+| Cliente WebSocket Tiempo Real (Reverb / Echo) | `pusher-*.js` (`90 KB`), `centinela-ws-*.js` (`5.3 KB`), `rate-limit-ws-*.js` (`1.9 KB`) | `~97.2 KB` | **Lazy-loading bajo demanda**: sustituye *polling* redundante por eventos *push* sin PII en `/sala-de-espera`, `/consultas`, `/triage` y `/inicio`. |
 | Tipografía local Plus Jakarta Sans | Subconjuntos `.woff2`/`.woff` (`@fontsource/plus-jakarta-sans`) | `~428 KB` en disco (`~48–60 KB` transferidos por navegador para `latin` `.woff2`) | Cero peticiones DNS/TLS a Google Fonts CDN; caché inmutable local y operación 100% offline. |
 | Iconografía vectorial | `resources/views/components/icon.blade.php` | `8.5 KB` fuente | SVGs inline mínimos (Heroicons/Lucide) sin descargar fuentes de íconos ni paquetes externos. |
-| **Total `public/build/`** | Manifiesto + activos | **`696 KB`** | Sin dependencias CDN de terceros en tiempo de ejecución. |
+| **Total `public/build/`** | Manifiesto + activos completos | **`812 KB`** | Sin dependencias CDN de terceros en tiempo de ejecución. |
 
 ### 4.2. Eficiencia de Red en Arquitectura Edge-to-Hub
 
@@ -145,10 +151,10 @@ Donde:
 4. **Calidad preventiva en CI:** `tests/Feature/Sustainability/QueryEfficiencyBudgetTest.php` bloquea regresiones N+1 o la eliminación accidental de índices críticos antes de cada merge.
 
 ### 6.2. Oportunidades de Optimización Futuras (Post-Code Freeze)
-1. **Imagen Docker multi-etapa de producción:** Separar la etapa de compilación Node/Vite y Composer de la imagen final `php:8.5-fpm-alpine` reduciría el tamaño de `centinela-app` de `1,26 GB` a `~180–220 MB` (-82% de transferencia y almacenamiento de despliegue).
-2. **Poda de subconjuntos tipográficos:** Importar explícitamente únicamente los pesos `latin`/`latin-ext` en formato `.woff2` de `@fontsource/plus-jakarta-sans` reduciría `public/build/assets/` en `~310 KB` (-45% en disco).
-3. **Índice parcial en `triages` activos:** Incorporar un índice parcial filtrado a `status IN ('pending_consultation', 'called', 'in_consultation')` cuando un CAPS supere los 50.000 episodios acumulados.
-4. **Polling adaptativo en `MedicalQueue`:** En horarios nocturnos sin pacientes en espera, escalar el intervalo de `wire:poll` (p. ej. de `5 s` a `15 s`) o migrar a notificaciones *push* locales (SSE/WebSockets) reduciría el tráfico de fondo en la LAN cuando la guardia está inactiva.
+1. **Imagen Docker multi-etapa de producción *(implementado en `deploy/caps/Dockerfile.prod`)*:** separa compilación Composer/Vite de los contenedores finales de producción.
+2. **Poda de subconjuntos tipográficos:** importar explícitamente únicamente los pesos `latin`/`latin-ext` en formato `.woff2` de `@fontsource/plus-jakarta-sans` reduciría `public/build/assets/` en disco.
+3. **Índice parcial en `triages` activos *(parcialmente aplicado con `uq_triages_one_active_per_patient`)*:** extender con índice parcial ordenado `(final_priority, created_at) WHERE status IN ('pending_consultation', 'called', 'in_consultation')` cuando un CAPS supere los 50.000 episodios acumulados.
+4. **Notificaciones *push* WebSockets *(implementado en PR #39)*:** Laravel Reverb (`caps_reverb`) reemplazó la dependencia de *polling* frecuente en `/consultas`, `/triage`, `/inicio` y `/sala-de-espera`, conservando un respaldo degradado limpio (`wire:poll`) ante desconexión.
 
 ---
 

@@ -1,14 +1,14 @@
 # 📦 Especificación Modular: Clima, Telemetría Anonimizada, Motor Predictivo y Visor Geoespacial
 
 - **Módulo:** `geo` (Clima + Telemetría Edge-to-Hub + ML + Visor PostGIS/Leaflet)
-- **Estado:** `En Implementación`
-- **Última Actualización:** 2026-11-24
+- **Estado:** `Implementado (v1.1.0)`
+- **Última Actualización:** 2026-12-08
 - **Contratos base:** `docs/specs/00_contracts.md`, `docs/specs/global_spec.md`
 - **Historias y Subtareas asociadas:**
-  - [ ] `HU05` (`CEN-28`): Ingestión Meteorológica Automatizada (`CEN-48`, `CEN-49`, `CEN-50`)
-  - [ ] `HU06` (`CEN-29`): Telemetría Epidemiológica Asíncrona y Anonimización Ley 25.326 (`CEN-51`, `CEN-52`, `CEN-53`)
-  - [/] `HU07` (`CEN-30`): Predicción de Riesgo de Brote Epidemiológico con Scikit-Learn (Listo: `CEN-54`, `CEN-55`, `CEN-56` en PR #23 | Pendiente: `CEN-57`, `CEN-58`, `CEN-59`)
-  - [/] `HU08` (`CEN-31`): Mapa Interactivo de Calor por Barrios en Leaflet.js (Listo: `CEN-60`, `CEN-61`, `CEN-62` en PR #24 | Pendiente: `CEN-63`, `CEN-64`, `CEN-65`)
+  - [x] `HU05` (`CEN-28`): Ingestión Meteorológica Automatizada (`CEN-48`, `CEN-49`, `CEN-50`)
+  - [x] `HU06` (`CEN-29`): Telemetría Epidemiológica Asíncrona y Anonimización Ley 25.326 (`CEN-51`, `CEN-52`, `CEN-53` + cierre técnico `H-06`/`H-07`/`H-08` en `PR #40`)
+  - [x] `HU07` (`CEN-30`): Predicción de Riesgo de Brote Epidemiológico con Scikit-Learn (`CEN-54` a `CEN-59`)
+  - [x] `HU08` (`CEN-31`): Mapa Interactivo de Calor y Coropletas por Barrios + 17 CAPS reales en Leaflet.js (`CEN-60` a `CEN-65` + `PR #40`)
 
 ---
 
@@ -37,8 +37,8 @@ Conecta los eventos clínicos anonimizados del nodo local CAPS con el Hub Analí
 - **RF-GEO-10 (`CEN-59`):** `App\Livewire\Dashboard\EpidemiologicalAlerts` debe visualizar banners de alerta preventiva, ranking de barrios por riesgo (`low`/`moderate`/`high`), métricas de casos febriles recientes y resumen climático usando SVGs vectoriales exclusivos.
 
 ### Visor Geoespacial PostGIS y Leaflet.js (`HU08`)
-- **RF-GEO-11 (`CEN-63`):** `App\Http\Controllers\Api\GeoSpatialController` debe exponer `GET /api/v1/geo/neighborhoods` utilizando `ST_AsGeoJSON()` en PostgreSQL/PostGIS para entregar la `FeatureCollection` de los 105 barrios de Formosa Capital con sus propiedades de riesgo y casos febriles de los últimos 7 días.
-- **RF-GEO-12 (`CEN-60`, `CEN-61`, `CEN-62`, `CEN-64`, `CEN-65`):** El visor `resources/views/components/leaflet-map.blade.php` (`resources/js/{map,choropleth,heatmap}.js`) centrado en Formosa Capital (`[-26.18, -58.17]`, zoom 13) debe renderizar capas coropléticas coloreadas por nivel de riesgo, capa de calor (`leaflet.heat`) conmutables, y abrir `NeighborhoodDetailModal` al hacer clic en cada barrio mostrando consultas acumuladas, nivel de alerta, clima reciente y recomendaciones operativas.
+- **RF-GEO-11 (`CEN-63`):** `App\Http\Controllers\Api\GeoSpatialController` debe exponer `GET /api/v1/geo/neighborhoods` y `GET /api/v1/geo/health-centers` utilizando `ST_AsGeoJSON()` en PostgreSQL/PostGIS para entregar la `FeatureCollection` de los **113 barrios oficiales** y **17 CAPS reales** de Formosa Capital con sus propiedades de riesgo, nodo local y casos febriles de los últimos 7 días.
+- **RF-GEO-12 (`CEN-60`, `CEN-61`, `CEN-62`, `CEN-64`, `CEN-65`):** El visor `resources/views/components/leaflet-map.blade.php` (`resources/js/{map,choropleth,heatmap,health-centers}.js`) centrado en Formosa Capital (`[-26.18, -58.17]`, zoom 13) debe renderizar capas coropléticas coloreadas por nivel de riesgo, capa de calor (`leaflet.heat`) y marcadores de CAPS con halo pulsante local, y abrir `NeighborhoodDetailModal` al hacer clic en cada barrio mostrando consultas acumuladas, nivel de alerta, clima reciente y recomendaciones operativas.
 
 ---
 

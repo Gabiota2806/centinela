@@ -1,9 +1,9 @@
 # 📦 Especificación Modular: Pacientes y Admisión
 
 - **Módulo:** `pacientes`
-- **Estado:** `En Implementación`
-- **Última Actualización:** 2026-11-18
-- **Subtareas asociadas:** `CEN-34` (formulario de admisión), `CEN-36` (barrios y selector con autocompletado), `CEN-73` (RBAC enfermería y padrón `/pacientes`), `CEN-74` (admisión + signos vitales unificados en `/pacientes/nuevo`), `CEN-75` (posición estimada en cola), `CEN-77` (remediación UI), `CEN-78` (tests)
+- **Estado:** `Implementado (v1.1.0)`
+- **Última Actualización:** 2026-12-08
+- **Subtareas asociadas:** `CEN-34`, `CEN-36`, `CEN-73`, `CEN-74`, `CEN-75`, `CEN-77`, `CEN-78` + `PR #36` (unicidad atómica) + `PR #40` (aviso art. 6 Ley N.º 25.326 · `H-09`)
 - **Fuente de diseño:** Figma «Centinela – UX/UI», pantalla *02 · Admisión*.
 
 ---

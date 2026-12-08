@@ -10,8 +10,9 @@
 ---
 
 ## Arquitectura Edge-to-Hub (*Offline-First* · Ley N° 25.326)
-- **Nodo CAPS (Edge On-Premise):** PHP `8.5.12`, Laravel `13`, Livewire `4.4`, PostgreSQL `18` + PostGIS `3.7` (`centinela`, SRID `4326`, **113 barrios oficiales**), Tailwind v3 y Leaflet (`1.9.4` + `leaflet.heat`) empaquetados localmente sin CDN.
+- **Nodo CAPS (Edge On-Premise):** PHP `8.5.12`, Laravel `13.45.0`, Livewire `4.4`, Laravel Reverb `1.14` (WebSockets `wss://` sin PII para `/sala-de-espera` y cola en vivo), PostgreSQL `18` + PostGIS `3.7` (`centinela`, SRID `4326`, **113 barrios oficiales** y **17 CAPS reales**), 2FA TOTP RFC 6238 obligatorio en **5 roles** (`/personal`), Tailwind v3 y Leaflet (`1.9.4` + `leaflet.heat`) empaquetados localmente sin CDN.
 - **Hub Analítico (`backend_analytics/`):** Python `3.12`, FastAPI + Pydantic (`extra="forbid"`), base PostgreSQL aislada `centinela_hub` (`hub_user` sin `CONNECT` sobre `centinela`) y modelo predictivo `RandomForestClassifier` (`rf-v1.0`) correlacionado con Open-Meteo (`-26.18, -58.17`).
+- **Entorno Productivo de Demostración:** [https://caps.centinelafsa.site](https://caps.centinelafsa.site) · [https://hub.centinelafsa.site/health](https://hub.centinelafsa.site/health).
 
 ---
 
@@ -95,7 +96,7 @@ git config core.hooksPath .githooks
 ---
 
 ### 9. Escenario Offline de Demostración (`DemoScenarioSeeder`) y Cuentas Demo
-Para poblar el sistema con los **113 barrios oficiales**, serie climática de 14 días, 50 pacientes sintéticos, 50 triages, 45 consultas cerradas y 1 auditoría *Clinical Override* (contraseña por defecto `CentinelaDemo2026!`, configurable en `CENTINELA_DEMO_PASSWORD`):
+Para poblar el sistema con los **113 barrios oficiales**, **17 CAPS reales**, serie climática de 14 días, 50 pacientes sintéticos, 50 triages, 45 consultas cerradas y 1 auditoría *Clinical Override* (contraseña por defecto `CentinelaDemo2026!`, configurable en `CENTINELA_DEMO_PASSWORD`):
 
 ```bash
 docker compose exec app php artisan db:seed --class=DemoScenarioSeeder
@@ -106,20 +107,24 @@ docker compose exec app php artisan db:seed --class=DemoScenarioSeeder
 | Admisión / Mesa de Entrada | `admision@centinela.local` | `/pacientes` |
 | Enfermería de Triage | `triage@centinela.local` | `/triage` |
 | Médico de Guardia | `medico@centinela.local` | `/consultas` |
-| Dirección del CAPS | `director@centinela.local` | `/dashboard` |
+| Dirección del CAPS | `director@centinela.local` | `/inicio` |
+| Administrador del Sistema | `admin@centinela.local` | `/personal` |
 
-### 10. Verificación Multientorno (`648` pruebas automatizadas)
+*(Además, `/sala-de-espera` opera como pantalla pública anónima en vivo sin inicio de sesión).*
+
+### 10. Verificación Multientorno (`759` pruebas automatizadas · `v1.1.0`)
 ```bash
-docker compose exec -T app php artisan test
-docker compose exec -T app ./vendor/bin/pint --test
-docker compose exec -T app npm run test:js
-docker compose exec -T hub_analytics pytest -q
+docker compose exec -T app php artisan test       # 670 tests (4.349 aserciones)
+docker compose exec -T app ./vendor/bin/pint --test  # 199 archivos PASS
+docker compose exec -T app npm run test:js        # 32 tests JS
+docker compose exec -T hub_analytics pytest -q    # 57 tests Python/ML
 ```
 
-### 11. Documentación Técnica y Auditorías
+### 11. Documentación Técnica, Versionado (`Centinela Docs`) y Auditorías
+- **Portal Central y Versiones (`v1.0.0` / `v1.1.0`):** [docs/README.md](docs/README.md) · [docs/changelog.md](docs/changelog.md)
 - Manual operativo CAPS: [docs/manuals/manual_operativo_caps.md](docs/manuals/manual_operativo_caps.md)
 - Diccionario de base de datos y ERD: [docs/database_dictionary.md](docs/database_dictionary.md)
-- Playbook de despliegue aislado (Docker / Caddy 2): [docs/deploy/vps_playbook.md](docs/deploy/vps_playbook.md)
+- Playbook de despliegue aislado (Docker / Caddy 2 / VPS): [docs/deploy/vps_playbook.md](docs/deploy/vps_playbook.md)
 - Auditoría Ley N° 25.326 y *Privacy by Design*: [docs/compliance/ley_25326_audit.md](docs/compliance/ley_25326_audit.md)
 - Auditoría OWASP Top 10: [docs/security/owasp_audit.md](docs/security/owasp_audit.md)
 - Informe Green Software (SCI ISO/IEC 21031): [docs/sustainability/green_software_report.md](docs/sustainability/green_software_report.md)
