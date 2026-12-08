@@ -42,11 +42,11 @@ Internet / LAN (80 / 443)
    ```bash
    ssh root@<IP_VPS>
    ```
-2. Cloná el repositorio temporalmente o descargá `deploy/scripts/bootstrap-ubuntu.sh` y ejecutalo:
+2. Cloná el repositorio temporalmente o descargá `deploy/scripts/bootstrap-ubuntu.sh` y ejecutalo (autodetecta el puerto SSH activo —por ejemplo `5681` en DonWeb— o acepta `SSH_PORT=<puerto>` y `SWAP_SIZE_GB=3` para planes de 2 GB RAM):
    ```bash
-   sudo bash deploy/scripts/bootstrap-ubuntu.sh
+   sudo SWAP_SIZE_GB=3 bash deploy/scripts/bootstrap-ubuntu.sh
    ```
-   El script crea el usuario `deploy`, activa 2 GB de swap, instala Docker + Compose, configura UFW (`22`, `80`, `443`), habilita Fail2ban y aplica hardening SSH (solo si detecta claves SSH cargadas).
+   El script crea el usuario `deploy`, activa el archivo de swap, instala Docker + Compose, configura UFW (`<SSH_PORT>`, `80`, `443`), habilita Fail2ban en `<SSH_PORT>`, crea `/etc/centinela` y aplica hardening SSH (solo si detecta claves SSH cargadas).
 3. **Verificá el acceso en otra terminal antes de cerrar `root`:**
    ```bash
    ssh deploy@<IP_VPS>
@@ -87,28 +87,31 @@ openssl rand -hex 24
 
 ### Diferencia entre VM Local y VPS Real
 
-| Variable | VM Local (`192.168.1.32`) | VPS con Dominio Propio (HTTPS automático) |
+| Variable | Red local CAPS (TLS interno) | VPS con Dominio Público (Let's Encrypt) |
 | :--- | :--- | :--- |
-| `deploy/proxy/.env` → `CAPS_DOMAIN` | `http://caps.192.168.1.32.nip.io` | `caps.tudominio.com` *(sin `http://`)* |
-| `deploy/proxy/.env` → `HUB_DOMAIN` | `http://hub.192.168.1.32.nip.io` | `hub.tudominio.com` *(sin `http://`)* |
-| `deploy/caps/.env` → `APP_URL` | `http://caps.192.168.1.32.nip.io` | `https://caps.tudominio.com` |
-| `deploy/caps/.env` → `CENTINELA_HUB_URL` | `http://hub.192.168.1.32.nip.io` | `https://hub.tudominio.com` |
-| `deploy/caps/.env` → `SESSION_SECURE_COOKIE` | `false` | `true` |
+| `deploy/proxy/.env` → `CADDY_TLS` | `internal` | `correo@tudominio.com` |
+| `deploy/proxy/.env` → `CAPS_DOMAIN` | `caps.192.168.1.32.nip.io` | `caps.tudominio.com` *(sin `http://`)* |
+| `deploy/proxy/.env` → `HUB_DOMAIN` | `hub.192.168.1.32.nip.io` | `hub.tudominio.com` *(sin `http://`)* |
+| `deploy/caps/.env` → `APP_URL` | `https://caps.192.168.1.32.nip.io` | `https://caps.tudominio.com` |
+| `deploy/caps/.env` → `CENTINELA_HUB_URL` | `https://hub.192.168.1.32.nip.io` | `https://hub.tudominio.com` |
+| `deploy/caps/.env` → `SESSION_SECURE_COOKIE` | `true` | `true` |
+| `deploy/caps/.env` → `CENTINELA_DEMO_PASSWORD` | Clave propia `>= 12` chars (H-02) | Clave propia `>= 12` chars (H-02) |
 
 ---
 
 ## 5. Primer Despliegue y Actualizaciones
 
-**Primer despliegue (incluye barrios de Formosa + 4 usuarios demo por rol):**
+**Primer despliegue (incluye 113 barrios + 17 CAPS + 5 usuarios iniciales con cambio de contraseña obligatorio en producción):**
 ```bash
 ./deploy/scripts/deploy.sh --seed-demo
 ```
 
-**Credenciales demo creadas por `DemoSeeder`** (contraseña configurada en `CENTINELA_DEMO_PASSWORD`):
+**Credenciales iniciales creadas por `DemoSeeder`** (contraseña obligatoria `>= 12` caracteres definida en `CENTINELA_DEMO_PASSWORD`; en producción exige cambio al primer ingreso + 2FA TOTP):
 - `admision@centinela.local` (Admisión / Mesa de Entrada)
 - `triage@centinela.local` (Enfermería de Triage MTS)
 - `medico@centinela.local` (Médico de Guardia)
 - `director@centinela.local` (Dirección de CAPS)
+- `admin@centinela.local` (Administrador del Sistema — módulo `/personal`)
 
 **Actualizaciones futuras (cada vez que se mergea a `main`):**
 ```bash
@@ -118,23 +121,32 @@ cd /opt/centinela
 
 ---
 
-## 6. Backups Automáticos y Restauración
+## 6. Backups Automáticos Cifrados (H-05) y Restauración
+
+Generá la clave de cifrado una sola vez como `deploy`:
+```bash
+openssl rand -base64 32 > /etc/centinela/backup.key
+chmod 600 /etc/centinela/backup.key
+```
 
 Habilitá el cron diario a las 03:00 (`crontab -e` con el usuario `deploy`):
 
 ```cron
-0 3 * * * /opt/centinela/deploy/scripts/backup-db.sh >> /var/backups/centinela/backup.log 2>&1
+0 3 * * * BACKUP_PASSPHRASE_FILE=/etc/centinela/backup.key /opt/centinela/deploy/scripts/backup-db.sh >> /var/backups/centinela/backup.log 2>&1
 ```
 
 Prueba manual inmediata:
 ```bash
-./deploy/scripts/backup-db.sh
+BACKUP_PASSPHRASE_FILE=/etc/centinela/backup.key ./deploy/scripts/backup-db.sh
 ls -lh /var/backups/centinela/
 ```
 
 Restauración de emergencia (Nodo CAPS):
 ```bash
-gunzip -c /var/backups/centinela/caps_YYYYMMDD_HHMMSS.sql.gz \
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+  -pass file:/etc/centinela/backup.key \
+  -in /var/backups/centinela/caps_YYYYMMDD_HHMMSS.sql.gz.enc \
+  | gunzip -c \
   | docker exec -i centinela_caps_db psql -U centinela -d centinela
 ```
 
