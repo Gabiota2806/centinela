@@ -25,6 +25,7 @@ return [
     */
 
     'caps_code' => env('CENTINELA_CAPS_CODE', 'CAPS-CODDA-01'),
+    'demo_password' => env('CENTINELA_DEMO_PASSWORD'),
 
     'hub' => [
         'url' => env('CENTINELA_HUB_URL', 'http://hub_analytics:8001'),

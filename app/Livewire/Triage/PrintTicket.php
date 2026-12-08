@@ -97,6 +97,41 @@ class PrintTicket extends Component
         return 'TR-'.str_pad((string) $triageId, 5, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Iniciales anonimizadas del paciente para impresión en ticket (Ley N.º 25.326 · H-10).
+     * Ejemplo: "Marta" + "Rodríguez" -> "M. R.".
+     */
+    public static function patientInitials(?string $firstName, ?string $lastName): string
+    {
+        $parts = preg_split('/\s+/u', trim("{$firstName} {$lastName}"), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if ($parts === []) {
+            return '—';
+        }
+
+        $initials = array_map(
+            static fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1, 'UTF-8'), 'UTF-8').'.',
+            $parts,
+        );
+
+        return implode(' ', $initials);
+    }
+
+    /**
+     * DNI enmascarado conservando únicamente los últimos 3 dígitos (Ley N.º 25.326 · H-10).
+     * Ejemplo: "23456789" -> "***789".
+     */
+    public static function maskedDni(?string $dni): string
+    {
+        $clean = trim((string) $dni);
+
+        if ($clean === '' || mb_strlen($clean, 'UTF-8') <= 3) {
+            return '***';
+        }
+
+        return '***'.mb_substr($clean, -3, null, 'UTF-8');
+    }
+
     public function render(): View
     {
         return view('livewire.triage.ticket-modal');

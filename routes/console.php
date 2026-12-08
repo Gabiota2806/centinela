@@ -19,3 +19,9 @@ Schedule::command('epidemiology:sync-risk')
     ->hourly()
     ->timezone((string) config('centinela.timezone', 'America/Argentina/Cordoba'))
     ->withoutOverlapping();
+
+// Ley N.º 25.326 (Hallazgo H-08): depuración diaria de eventos Outbox ya enviados (> 30 días).
+Schedule::command('telemetry:prune-sent --days=30')
+    ->dailyAt('03:30')
+    ->timezone((string) config('centinela.timezone', 'America/Argentina/Cordoba'))
+    ->withoutOverlapping();

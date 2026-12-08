@@ -19,12 +19,15 @@ class DeployProductionReadinessTest extends TestCase
     {
         $this->seed(DemoSeeder::class);
         $firstNeighborhoodCount = DB::table('neighborhoods')->count();
+        $firstHealthCenterCount = DB::table('health_centers')->count();
 
         $this->seed(DemoSeeder::class);
 
         $this->assertSame(5, User::count());
         $this->assertGreaterThan(0, $firstNeighborhoodCount);
         $this->assertSame($firstNeighborhoodCount, DB::table('neighborhoods')->count());
+        $this->assertSame(17, $firstHealthCenterCount);
+        $this->assertSame($firstHealthCenterCount, DB::table('health_centers')->count());
 
         $expectedRoles = [
             'admision@centinela.local' => UserRole::ADMISSION,
