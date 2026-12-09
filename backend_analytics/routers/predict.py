@@ -21,6 +21,7 @@ from typing import Any, Protocol
 import pandas as pd
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path as FastApiPath, Query, Request, status
 
+from backend_analytics.database import TelemetryRepository
 from backend_analytics.ml.train_random_forest import (
     DEFAULT_MODEL_PATH,
     load_model_artifact,
@@ -34,6 +35,7 @@ from backend_analytics.pipeline.synthetic_generator import (
     generate_synthetic_formosa_dataset,
 )
 from backend_analytics.schemas.predict import BatchNeighborhoodRiskOut, NeighborhoodRiskOut
+from backend_analytics.services.open_meteo import OpenMeteoHubService
 
 
 class FeatureProvider(Protocol):
@@ -286,6 +288,112 @@ class CachedBaselineFeatureProvider:
         return pd.DataFrame(records)
 
 
+class DatabaseFeatureProvider:
+    """Proveedor en vivo de features desde `hub.telemetry_events` y `hub.weather_records`.
+
+    Evalúa todos los barrios combinando la telemetría real recibida de los CAPS
+    con la serie climática de Open-Meteo almacenada en el Hub. Los barrios sin
+    consultas registradas se evalúan con incidencia cero (riesgo bajo).
+    Si aún no existe telemetría en la base de datos, delega al baseline de contingencia.
+    """
+
+    DEFAULT_TOTAL_NEIGHBORHOODS: int = 113
+
+    def __init__(
+        self,
+        repository: TelemetryRepository,
+        weather_service: OpenMeteoHubService,
+        *,
+        total_neighborhoods: int = DEFAULT_TOTAL_NEIGHBORHOODS,
+        rain_threshold_mm: float = 40.0,
+        lookback_days: int = 35,
+        min_events: int = 5,
+        fallback: FeatureProvider | None = None,
+    ) -> None:
+        self._repository = repository
+        self._weather_service = weather_service
+        self._total_neighborhoods = total_neighborhoods
+        self._rain_threshold_mm = rain_threshold_mm
+        self._lookback_days = lookback_days
+        self._min_events = max(1, min_events)
+        self._zero_incidence_ids: set[int] = set()
+        self._fallback: FeatureProvider = fallback or CachedBaselineFeatureProvider(
+            total_neighborhoods=total_neighborhoods,
+            rain_threshold_mm=rain_threshold_mm,
+        )
+
+    def warmup(self) -> None:
+        warmup_fn = getattr(self._fallback, "warmup", None)
+        if callable(warmup_fn):
+            warmup_fn()
+
+    def _build_live_frame(self, neighborhood_ids: Sequence[int] | None = None) -> pd.DataFrame:
+        try:
+            telemetry_df = self._repository.fetch_telemetry_df(days=self._lookback_days)
+        except Exception:
+            return self._fallback.get_all_neighborhood_features(neighborhood_ids)
+
+        if len(telemetry_df) < self._min_events:
+            self._zero_incidence_ids = set()
+            return self._fallback.get_all_neighborhood_features(neighborhood_ids)
+
+        active_ids = set(pd.to_numeric(telemetry_df["neighborhood_id"], errors="coerce").dropna().astype(int).tolist())
+
+        try:
+            weather_df = self._weather_service.get_weather_df(days=self._lookback_days)
+            if neighborhood_ids is None:
+                target_ids = list(range(1, self._total_neighborhoods + 1))
+            else:
+                target_ids = sorted({int(nid) for nid in neighborhood_ids if int(nid) >= 1})
+
+            if not target_ids:
+                return pd.DataFrame(columns=["neighborhood_id", *FEATURE_COLUMNS])
+
+            epiweek_df = build_epiweek_dataset(
+                telemetry_df,
+                weather_df,
+                neighborhood_ids=target_ids,
+            )
+            lag_df = build_epiweek_lag_features(
+                epiweek_df,
+                rain_threshold_mm=self._rain_threshold_mm,
+                drop_incomplete=True,
+            )
+        except Exception:
+            return self._fallback.get_all_neighborhood_features(neighborhood_ids)
+
+        if lag_df.empty:
+            self._zero_incidence_ids = set()
+            return self._fallback.get_all_neighborhood_features(neighborhood_ids)
+
+        latest = (
+            lag_df.sort_values(["neighborhood_id", "week_start_date"])
+            .groupby("neighborhood_id", as_index=False)
+            .last()
+        )
+        self._zero_incidence_ids = {
+            int(nid) for nid in latest["neighborhood_id"].tolist() if int(nid) not in active_ids
+        }
+        return latest[["neighborhood_id", *FEATURE_COLUMNS]].reset_index(drop=True)
+
+    @property
+    def zero_incidence_ids(self) -> set[int]:
+        return set(self._zero_incidence_ids)
+
+    def get_neighborhood_features(self, neighborhood_id: int) -> dict[str, float] | None:
+        frame = self._build_live_frame([int(neighborhood_id)])
+        if frame.empty:
+            return None
+        row = frame.iloc[0]
+        return {col: float(row[col]) for col in FEATURE_COLUMNS}
+
+    def get_all_neighborhood_features(
+        self,
+        neighborhood_ids: Sequence[int] | None = None,
+    ) -> pd.DataFrame:
+        return self._build_live_frame(neighborhood_ids)
+
+
 class RiskInferenceService:
     """Servicio thread-safe de inferencia con el clasificador Random Forest residente en memoria."""
 
@@ -328,12 +436,16 @@ class RiskInferenceService:
             raise KeyError(f"No se encontraron features para el barrio {neighborhood_id}.")
 
         artifact = self._get_artifact()
-        return predict_neighborhood_risk(
+        result = predict_neighborhood_risk(
             artifact,
             neighborhood_id,
             features,
             high_risk_threshold=high_risk_threshold,
         )
+        zero_ids = getattr(self._feature_provider, "zero_incidence_ids", set())
+        if int(neighborhood_id) in zero_ids:
+            result = _apply_zero_incidence_cap(result)
+        return result
 
     def predict_all(
         self,
@@ -343,11 +455,27 @@ class RiskInferenceService:
     ) -> dict[str, Any]:
         features_df = self._feature_provider.get_all_neighborhood_features(neighborhood_ids)
         artifact = self._get_artifact()
-        return predict_batch_risks(
+        batch = predict_batch_risks(
             artifact,
             features_df,
             high_risk_threshold=high_risk_threshold,
         )
+        zero_ids = getattr(self._feature_provider, "zero_incidence_ids", set())
+        if zero_ids:
+            batch["items"] = [
+                _apply_zero_incidence_cap(item) if int(item["neighborhood_id"]) in zero_ids else item
+                for item in batch["items"]
+            ]
+        return batch
+
+
+def _apply_zero_incidence_cap(item: dict[str, Any]) -> dict[str, Any]:
+    """Barrios sin casos ni sospechas clínicas registradas se mantienen en riesgo bajo."""
+    capped = dict(item)
+    capped["risk_class"] = 0
+    capped["risk_level"] = "low"
+    capped["risk_score"] = round(min(float(item["risk_score"]), 0.25), 4)
+    return capped
 
 
 _DEFAULT_SERVICE_LOCK = Lock()

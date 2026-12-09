@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from threading import Lock
 from typing import Any, Protocol
 
+import pandas as pd
 import psycopg
 from fastapi import Request
 from psycopg import sql
@@ -26,6 +28,12 @@ class TelemetryRepository(Protocol):
 
     def get_by_uuid(self, event_uuid: str) -> dict[str, Any] | None: ...
 
+    def fetch_telemetry_df(self, days: int = 35) -> pd.DataFrame: ...
+
+    def upsert_weather_records(self, records: list[dict[str, Any]]) -> int: ...
+
+    def fetch_weather_df(self, days: int = 35) -> pd.DataFrame: ...
+
 
 class PostgresTelemetryRepository:
     """Repositorio PostgreSQL exclusivo para la base aislada centinela_hub."""
@@ -42,6 +50,7 @@ class PostgresTelemetryRepository:
     def init_schema(self) -> None:
         schema_ident = sql.Identifier(self._schema)
         table_ident = sql.Identifier(self._schema, "telemetry_events")
+        weather_table_ident = sql.Identifier(self._schema, "weather_records")
         idx_neighborhood = sql.Identifier("idx_hub_telemetry_neighborhood_recorded")
         idx_diagnosis = sql.Identifier("idx_hub_telemetry_diagnosis_recorded")
 
@@ -75,6 +84,21 @@ class PostgresTelemetryRepository:
                 sql.SQL(
                     "CREATE INDEX IF NOT EXISTS {} ON {} (presumptive_diagnosis, recorded_at)"
                 ).format(idx_diagnosis, table_ident)
+            )
+            cur.execute(
+                sql.SQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS {} (
+                        recorded_date DATE PRIMARY KEY,
+                        temperature_max NUMERIC(5, 2) NOT NULL,
+                        temperature_min NUMERIC(5, 2) NOT NULL,
+                        precipitation_sum NUMERIC(7, 2) NOT NULL DEFAULT 0,
+                        relative_humidity_mean NUMERIC(5, 2) NOT NULL DEFAULT 75,
+                        source VARCHAR(32) NOT NULL DEFAULT 'open-meteo',
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                    """
+                ).format(weather_table_ident)
             )
 
     def save_event(self, event: TelemetryEventIn) -> bool:
@@ -159,6 +183,114 @@ class PostgresTelemetryRepository:
                 "recorded_at": row[9],
             }
 
+    def fetch_telemetry_df(self, days: int = 35) -> pd.DataFrame:
+        table_ident = sql.Identifier(self._schema, "telemetry_events")
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
+        query = sql.SQL(
+            """
+            SELECT
+                event_uuid::text AS event_uuid,
+                neighborhood_id,
+                presumptive_diagnosis,
+                triage_priority,
+                age_group,
+                temperature_c,
+                recorded_at
+            FROM {}
+            WHERE recorded_at >= %s
+            ORDER BY recorded_at ASC
+            """
+        ).format(table_ident)
+
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(query, (cutoff,))
+            rows = cur.fetchall()
+
+        columns = [
+            "event_uuid",
+            "neighborhood_id",
+            "presumptive_diagnosis",
+            "triage_priority",
+            "age_group",
+            "temperature_c",
+            "recorded_at",
+        ]
+        if not rows:
+            return pd.DataFrame(columns=columns)
+        return pd.DataFrame(rows, columns=columns)
+
+    def upsert_weather_records(self, records: list[dict[str, Any]]) -> int:
+        if not records:
+            return 0
+        weather_table = sql.Identifier(self._schema, "weather_records")
+        query = sql.SQL(
+            """
+            INSERT INTO {} (
+                recorded_date,
+                temperature_max,
+                temperature_min,
+                precipitation_sum,
+                relative_humidity_mean,
+                source,
+                updated_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (recorded_date) DO UPDATE SET
+                temperature_max = EXCLUDED.temperature_max,
+                temperature_min = EXCLUDED.temperature_min,
+                precipitation_sum = EXCLUDED.precipitation_sum,
+                relative_humidity_mean = EXCLUDED.relative_humidity_mean,
+                source = EXCLUDED.source,
+                updated_at = NOW()
+            """
+        ).format(weather_table)
+
+        params = [
+            (
+                rec["recorded_date"],
+                rec["temperature_max"],
+                rec["temperature_min"],
+                rec["precipitation_sum"],
+                rec["relative_humidity_mean"],
+                rec.get("source", "open-meteo"),
+            )
+            for rec in records
+        ]
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.executemany(query, params)
+        return len(params)
+
+    def fetch_weather_df(self, days: int = 35) -> pd.DataFrame:
+        weather_table = sql.Identifier(self._schema, "weather_records")
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))).date()
+        query = sql.SQL(
+            """
+            SELECT
+                recorded_date,
+                temperature_max,
+                temperature_min,
+                precipitation_sum,
+                relative_humidity_mean
+            FROM {}
+            WHERE recorded_date >= %s
+            ORDER BY recorded_date ASC
+            """
+        ).format(weather_table)
+
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(query, (cutoff,))
+            rows = cur.fetchall()
+
+        columns = [
+            "recorded_date",
+            "temperature_max",
+            "temperature_min",
+            "precipitation_sum",
+            "relative_humidity_mean",
+        ]
+        if not rows:
+            return pd.DataFrame(columns=columns)
+        return pd.DataFrame(rows, columns=columns)
+
 
 class InMemoryTelemetryRepository:
     """Repositorio idempotente en memoria para pruebas unitarias y de contrato."""
@@ -166,6 +298,7 @@ class InMemoryTelemetryRepository:
     def __init__(self) -> None:
         self._lock = Lock()
         self._events: dict[str, dict[str, Any]] = {}
+        self._weather: dict[str, dict[str, Any]] = {}
 
     def init_schema(self) -> None:
         return None
@@ -186,6 +319,53 @@ class InMemoryTelemetryRepository:
         with self._lock:
             record = self._events.get(event_uuid)
             return dict(record) if record is not None else None
+
+    def fetch_telemetry_df(self, days: int = 35) -> pd.DataFrame:
+        columns = [
+            "event_uuid",
+            "neighborhood_id",
+            "presumptive_diagnosis",
+            "triage_priority",
+            "age_group",
+            "temperature_c",
+            "recorded_at",
+        ]
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))
+        with self._lock:
+            rows = [
+                {col: ev.get(col) for col in columns}
+                for ev in self._events.values()
+                if pd.to_datetime(ev["recorded_at"], utc=True) >= cutoff
+            ]
+        if not rows:
+            return pd.DataFrame(columns=columns)
+        return pd.DataFrame(rows, columns=columns)
+
+    def upsert_weather_records(self, records: list[dict[str, Any]]) -> int:
+        with self._lock:
+            for rec in records:
+                key = str(rec["recorded_date"])
+                self._weather[key] = dict(rec)
+        return len(records)
+
+    def fetch_weather_df(self, days: int = 35) -> pd.DataFrame:
+        columns = [
+            "recorded_date",
+            "temperature_max",
+            "temperature_min",
+            "precipitation_sum",
+            "relative_humidity_mean",
+        ]
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, int(days)))).date()
+        with self._lock:
+            rows = [
+                {col: rec.get(col) for col in columns}
+                for rec in self._weather.values()
+                if pd.to_datetime(rec["recorded_date"]).date() >= cutoff
+            ]
+        if not rows:
+            return pd.DataFrame(columns=columns)
+        return pd.DataFrame(rows, columns=columns).sort_values("recorded_date").reset_index(drop=True)
 
 
 def get_telemetry_repository(request: Request) -> TelemetryRepository:
