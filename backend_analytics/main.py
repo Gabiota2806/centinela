@@ -8,6 +8,7 @@ compartiendo la autenticación X-CAPS-Key y el modelo serializado en memoria.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,12 +16,14 @@ from fastapi import FastAPI
 
 from backend_analytics.config import HubSettings, get_settings
 from backend_analytics.database import PostgresTelemetryRepository, TelemetryRepository
+from backend_analytics.ml.train_random_forest import DEFAULT_MODEL_PATH
 from backend_analytics.routers.predict import (
+    DatabaseFeatureProvider,
     RiskInferenceService,
-    get_default_inference_service,
     router as predict_router,
 )
 from backend_analytics.routers.telemetry import router as telemetry_router
+from backend_analytics.services.open_meteo import OpenMeteoHubService
 
 logger = logging.getLogger(__name__)
 
@@ -38,12 +41,23 @@ def create_app(
         database_url=resolved_settings.database_url,
         schema=resolved_settings.db_schema,
     )
-    resolved_inference = inference_service or get_default_inference_service()
+    weather_service = OpenMeteoHubService(resolved_repo)
+    if inference_service is not None:
+        resolved_inference = inference_service
+    else:
+        model_path = os.getenv("HUB_MODEL_PATH", str(DEFAULT_MODEL_PATH)).strip() or str(
+            DEFAULT_MODEL_PATH
+        )
+        resolved_inference = RiskInferenceService(
+            model_path=model_path,
+            feature_provider=DatabaseFeatureProvider(resolved_repo, weather_service),
+        )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.settings = resolved_settings
         application.state.telemetry_repository = resolved_repo
+        application.state.weather_service = weather_service
         application.state.risk_inference_service = resolved_inference
 
         if resolved_settings.auto_init_db:
@@ -53,6 +67,10 @@ def create_app(
                 logger.warning("No se pudo inicializar el esquema hub en el arranque: %s", exc)
 
         if warmup_inference:
+            try:
+                weather_service.sync_weather(past_days=28)
+            except Exception as exc:  # pragma: no cover - contingencia arranque offline
+                logger.warning("No se pudo sincronizar Open-Meteo en el arranque (modo offline): %s", exc)
             try:
                 resolved_inference.warmup()
             except Exception as exc:  # pragma: no cover - contingencia arranque sin artefacto ML
