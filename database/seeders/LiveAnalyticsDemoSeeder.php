@@ -161,8 +161,8 @@ class LiveAnalyticsDemoSeeder extends Seeder
 
     private function pushTelemetryToHub(): void
     {
-        $hubUrl = rtrim((string) config('centinela.hub_url', ''), '/');
-        $capsKey = (string) config('centinela.caps_api_key', '');
+        $hubUrl = rtrim((string) (config('centinela.hub.url') ?: config('analytics.hub_url', '')), '/');
+        $capsKey = (string) (config('centinela.hub.api_key') ?: config('analytics.api_key', ''));
 
         if ($hubUrl === '' || $capsKey === '') {
             return;
